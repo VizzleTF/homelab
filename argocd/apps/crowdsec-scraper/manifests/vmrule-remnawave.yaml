@@ -179,17 +179,15 @@ spec:
               ssh {{ $labels.host }} "awk '\$5 ~ /^\/xhttppath\// && \$7 ~ /^5/' /var/log/nginx/access.log | tail"
               ssh {{ $labels.host }} 'tail -50 /var/log/nginx/error.log'
 
-        # tun2 = родители, tun3 = дом, tun4 = сестра; пишут tun*-reaper.sh на vps-panel каждые 3m.
+        # пишут tun*-reaper.sh на vps-panel каждые 3m; новый туннель = новая ветка в обоих summary
         - alert: ReverseTunnelDown
           expr: vpn_reverse_tunnel_up{job="node"} == 0
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "Обратный туннель {{ $labels.tunnel }} (:{{ $labels.port }}) не отвечает >15m"
-            description: |
-              Роутер без удалённого доступа; VPN у людей при этом может работать.
-              ssh vps-panel 'ss -tlnp | grep {{ $labels.port }}; sudo journalctl -t {{ $labels.tunnel }}-reaper --since -1h'
+            summary: >-
+              {{ if eq $labels.tunnel "tun2" }}Роутер родителей{{ else if eq $labels.tunnel "tun3" }}Домашний роутер{{ else if eq $labels.tunnel "tun4" }}Роутер сестры{{ else }}Роутер за {{ $labels.tunnel }}{{ end }} не на связи >15m
 
         - alert: ReverseTunnelMetricStale
           expr: time() - node_textfile_mtime_seconds{job="node",file=~".*/reverse_tunnel_tun.*"} > 900
@@ -197,6 +195,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.host }}: reaper не обновлял {{ $labels.file }} >15m"
+            summary: >-
+              {{ $t := reReplaceAll ".*reverse_tunnel_(tun[0-9]+).*" "$1" $labels.file }}Статус туннеля {{ if eq $t "tun2" }}роутера родителей{{ else if eq $t "tun3" }}домашнего роутера{{ else if eq $t "tun4" }}роутера сестры{{ else }}{{ $t }}{{ end }} устарел: reaper на {{ $labels.host }} молчит >15m
             description: |
               ssh vps-panel 'sudo crontab -l | grep reaper; sudo bash -n /usr/local/bin/tun2-reaper.sh'
