@@ -26,13 +26,13 @@ repos:
         entry: python scripts/lint-skills.py  # file is 0644 in git
         # pre-commit's own venv with PyYAML: survives Homebrew Python upgrades.
         language: python
-        additional_dependencies: [pyyaml==6.0.3]
+        additional_dependencies: [pyyaml==6.0.4]
         pass_filenames: false
         files: ^\.claude/skills/
       - id: audit-docs
         name: Docs drift, repo side (mirror of CI)
         entry: python scripts/audit-docs.py --vault .no-vault  # like CI: vault checks need a reviewer
         language: python
-        additional_dependencies: [pyyaml==6.0.3]
+        additional_dependencies: [pyyaml==6.0.4]
         pass_filenames: false
         files: ^(argocd/|charts/|\.claude/|README\.md$|scripts/audit-docs\.py$)
