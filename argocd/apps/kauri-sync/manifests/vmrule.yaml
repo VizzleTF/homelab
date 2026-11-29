@@ -10,6 +10,9 @@ spec:
   groups:
     - name: kauri-sync
       rules:
+        # Синхронизация Kauri Clip стоит на всех устройствах.
+        # Чаще всего это недоступный Postgres (kauri-sync-db): /readyz проверяет базу.
+        # kubectl -n kauri-sync get pods; kubectl -n kauri-sync logs deploy/kauri-sync --tail=100
         - alert: KauriSyncDown
           expr: |
             sum(kube_deployment_status_replicas_available{namespace="kauri-sync", deployment="kauri-sync"}) < 1
@@ -18,8 +21,4 @@ spec:
           labels:
             severity: critical
           annotations:
-            summary: "kauri-sync: ни один сервер не готов"
-            description: |
-              Синхронизация Kauri Clip стоит на всех устройствах.
-              Чаще всего это недоступный Postgres (kauri-sync-db): /readyz проверяет базу.
-              kubectl -n kauri-sync get pods; kubectl -n kauri-sync logs deploy/kauri-sync --tail=100
+            summary: "Kauri Clip: синхронизация не работает"

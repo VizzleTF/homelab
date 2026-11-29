@@ -9,24 +9,28 @@ spec:
   groups:
     - name: cert-manager
       rules:
+        # kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}; kubectl -n {{ $labels.namespace }} get
+        # certificaterequest,order,challenge
         - alert: CertManagerCertNotReady
           expr: certmanager_certificate_ready_status{condition="True"} == 0
           for: 1h
           labels:
             severity: warning
           annotations:
-            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} не Ready больше часа"
-            description: "kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}; kubectl -n {{ $labels.namespace }} get certificaterequest,order,challenge"
+            summary: "Сертификат {{ $labels.namespace }}/{{ $labels.name }} не готов больше часа"
 
         # renewal_timestamp = notAfter - renewBefore: independent of the cert's lifetime.
+        # cert-manager должен был продлить сертификат, но не смог. Для cloudflare-issuer чаще всего DNS-01: токен Cloudflare или
+        # TXT-запись. kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}
         - alert: CertManagerRenewalOverdue
           expr: time() > certmanager_certificate_renewal_timestamp_seconds + 86400
           labels:
             severity: warning
           annotations:
-            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} не продлился за сутки после срока продления"
-            description: "cert-manager должен был продлить сертификат, но не смог. Для cloudflare-issuer чаще всего DNS-01: токен Cloudflare или TXT-запись. kubectl -n {{ $labels.namespace }} describe certificate {{ $labels.name }}"
+            summary: "Сертификат {{ $labels.namespace }}/{{ $labels.name }} не продлился вовремя"
 
+        # VMServiceScrape cert-manager ничего не собирает: алерты на сертификаты слепы. kubectl -n cert-manager get pods;
+        # проверить allow victoria-metrics в cert-manager/homelab-values.yaml.
         - alert: CertManagerMetricsMissing
           expr: absent(certmanager_certificate_expiration_timestamp_seconds)
           for: 1h
@@ -34,4 +38,3 @@ spec:
             severity: warning
           annotations:
             summary: "Нет метрик cert-manager"
-            description: "VMServiceScrape cert-manager ничего не собирает: алерты на сертификаты слепы. kubectl -n cert-manager get pods; проверить allow victoria-metrics в cert-manager/homelab-values.yaml."

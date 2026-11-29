@@ -9,6 +9,9 @@ spec:
     - name: vps-host
       rules:
         # Хоть один таргет жив: обрыв mesh — один VpsScraperMeshDown вместо critical на каждый хост.
+        # node_exporter на {{ $labels.host }} не отвечает. Хост лёг, либо у него
+        # отвалился netbird-peer (тогда SSH по публичному IP ещё работает).
+        # ssh {{ $labels.host }} 'uptime; systemctl is-active netbird prometheus-node-exporter'
         - alert: VpsHostDown
           expr: |
             up{job="node"} == 0
@@ -17,12 +20,12 @@ spec:
           labels:
             severity: critical
           annotations:
-            summary: "VPS {{ $labels.host }} недоступен по mesh >10m"
-            description: |
-              node_exporter на {{ $labels.host }} не отвечает. Хост лёг, либо у него
-              отвалился netbird-peer (тогда SSH по публичному IP ещё работает).
-              ssh {{ $labels.host }} 'uptime; systemctl is-active netbird prometheus-node-exporter'
+            summary: "VPS {{ $labels.host }} недоступен"
 
+        # Разом пропали все таргеты — это почти всегда netbird-sidecar
+        # скрейпера, а не одновременно упавшие VPS.
+        # kubectl -n crowdsec-scraper get pods
+        # kubectl -n crowdsec-scraper exec deploy/crowdsec-scraper -c netbird -- netbird status
         - alert: VpsScraperMeshDown
           # Без числа хостов: новый VPS в scrape не ломает правило.
           expr: count(up{job="node"} == 1) == 0 or absent(up{job="node"})
@@ -30,13 +33,10 @@ spec:
           labels:
             severity: critical
           annotations:
-            summary: "Скрейпер потерял mesh — не видно ни одного VPS"
-            description: |
-              Разом пропали все таргеты — это почти всегда netbird-sidecar
-              скрейпера, а не одновременно упавшие VPS.
-              kubectl -n crowdsec-scraper get pods
-              kubectl -n crowdsec-scraper exec deploy/crowdsec-scraper -c netbird -- netbird status
+            summary: "Не видно ни одного VPS: скрейпер потерял mesh"
 
+        # Чаще всего это логи nginx/docker или незачищенные дампы в /opt/remnawave/backups.
+        # ssh {{ $labels.host }} 'df -h; du -xhd1 /var/log /opt | sort -h | tail -20'
         - alert: VpsDiskSpaceLow
           expr: |
             (
@@ -47,11 +47,11 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.host }}: {{ $labels.mountpoint }} занят на {{ $value | humanize }}%"
-            description: |
-              Чаще всего это логи nginx/docker или незачищенные дампы в /opt/remnawave/backups.
-              ssh {{ $labels.host }} 'df -h; du -xhd1 /var/log /opt | sort -h | tail -20'
+            summary: "{{ $labels.host }}: диск {{ $labels.mountpoint }} занят на {{ $value | humanize }}%"
 
+        # На полном диске xray и nginx перестают писать и начинают ронять
+        # соединения. Чистить сейчас.
+        # ssh {{ $labels.host }} 'df -h; journalctl --disk-usage'
         - alert: VpsDiskSpaceCritical
           expr: |
             (
@@ -62,12 +62,9 @@ spec:
           labels:
             severity: critical
           annotations:
-            summary: "{{ $labels.host }}: {{ $labels.mountpoint }} занят на {{ $value | humanize }}%"
-            description: |
-              На полном диске xray и nginx перестают писать и начинают ронять
-              соединения. Чистить сейчас.
-              ssh {{ $labels.host }} 'df -h; journalctl --disk-usage'
+            summary: "{{ $labels.host }}: диск {{ $labels.mountpoint }} занят на {{ $value | humanize }}%"
 
+        # ssh {{ $labels.host }} 'free -h; ps aux --sort=-%mem | head'
         - alert: VpsMemoryPressure
           expr: |
             node_memory_MemAvailable_bytes{job="node"}
@@ -76,10 +73,10 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.host }}: доступно {{ $value | humanize }}% памяти"
-            description: |
-              ssh {{ $labels.host }} 'free -h; ps aux --sort=-%mem | head'
+            summary: "{{ $labels.host }}: свободно {{ $value | humanize }}% памяти"
 
+        # Если жертвой был rw-core или nginx — нода уже не обслуживает клиентов.
+        # ssh {{ $labels.host }} 'dmesg -T | grep -i "killed process" | tail'
         - alert: VpsOOMKill
           expr: increase(node_vmstat_oom_kill{job="node"}[10m]) > 0
           for: 0m
@@ -87,11 +84,9 @@ spec:
             severity: critical
           annotations:
             summary: "{{ $labels.host }}: OOM-killer убил процесс"
-            description: |
-              Если жертвой был rw-core или nginx — нода уже не обслуживает клиентов.
-              ssh {{ $labels.host }} 'dmesg -T | grep -i "killed process" | tail'
 
         # load5 на ядро.
+        # ssh {{ $labels.host }} 'uptime; top -bn1 | head -20'
         - alert: VpsHighLoad
           expr: |
             node_load5{job="node"}
@@ -100,19 +95,16 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.host }}: load5 {{ $value | humanize }} на ядро >30m"
-            description: |
-              ssh {{ $labels.host }} 'uptime; top -bn1 | head -20'
+            summary: "{{ $labels.host }}: высокая нагрузка ({{ $value | humanize }} на ядро)"
 
         # .prom не читается: права (umask 077 даёт 600, node_exporter работает от prometheus) или неатомарная запись.
+        # ssh {{ $labels.host }} 'ls -la /var/lib/prometheus/node-exporter/'
+        # Файл должен быть 644 (node_exporter работает от prometheus) и писаться
+        # через временный файл + mv (атомарная замена).
         - alert: VpsTextfileScrapeError
           expr: node_textfile_scrape_error{job="node"} > 0
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.host }}: node_exporter не может прочитать textfile-метрики"
-            description: |
-              ssh {{ $labels.host }} 'ls -la /var/lib/prometheus/node-exporter/'
-              Файл должен быть 644 (node_exporter работает от prometheus) и писаться
-              через временный файл + mv (атомарная замена).
+            summary: "{{ $labels.host }}: node_exporter не читает файлы метрик"

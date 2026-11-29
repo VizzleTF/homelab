@@ -7,38 +7,40 @@ spec:
   groups:
     - name: router
       rules:
+        # Метрики роутера 10.11.12.1:9101 не собираются 5 минут. Роутер держит BGP LB-пула, DNS и выход в интернет. Проверить на
+        # роутере: service prometheus-node-exporter-ucode status и правило firewall node_exporter_allow.
         - alert: RouterExporterDown
           expr: up{job="router"} == 0
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "Router metrics are not scrapeable"
-            description: "Метрики роутера 10.11.12.1:9101 не собираются 5 минут. Роутер держит BGP LB-пула, DNS и выход в интернет. Проверить на роутере: service prometheus-node-exporter-ucode status и правило firewall node_exporter_allow."
+            summary: "Домашний роутер не отдаёт метрики"
 
+        # При заполнении таблицы роутер начнёт отбрасывать новые соединения. Посмотреть, кто их держит: conntrack -L на
+        # 10.11.12.1.
         - alert: RouterConntrackHigh
           expr: node_nf_conntrack_entries{job="router"} / node_nf_conntrack_entries_limit{job="router"} > 0.8
           for: 10m
           labels:
             severity: warning
           annotations:
-            summary: "Router conntrack table is {{ $value | humanizePercentage }} full"
-            description: "При заполнении таблицы роутер начнёт отбрасывать новые соединения. Посмотреть, кто их держит: conntrack -L на 10.11.12.1."
+            summary: "Домашний роутер: таблица соединений заполнена на {{ $value | humanizePercentage }}"
 
+        # У роутера 512 МБ RAM. При нехватке OOM-killer прибьёт nikki/mihomo или dnsmasq.
         - alert: RouterMemoryLow
           expr: node_memory_MemAvailable_bytes{job="router"} / node_memory_MemTotal_bytes{job="router"} < 0.1
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "Router has less than 10% memory available"
-            description: "У роутера 512 МБ RAM. При нехватке OOM-killer прибьёт nikki/mihomo или dnsmasq."
+            summary: "Домашний роутер: свободно меньше 10% памяти"
 
+        # Роутер перезагрузился за последние 15 минут. Если это не owut upgrade, проверить logread и питание.
         - alert: RouterRebooted
           # Not changes(): VictoriaMetrics counts a new series as a change and fired on the first scrape.
           expr: time() - node_boot_time_seconds{job="router"} < 15 * 60
           labels:
             severity: warning
           annotations:
-            summary: "Router rebooted"
-            description: "Роутер перезагрузился за последние 15 минут. Если это не owut upgrade, проверить logread и питание."
+            summary: "Домашний роутер перезагрузился"

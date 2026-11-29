@@ -9,6 +9,10 @@ spec:
   groups:
     - name: etcd-spikes
       rules:
+        # Каждая смена лидера останавливает запись в API на секунды. Контроллеры
+        # с lease (Longhorn CSI, barman plugin, CNPG, KEDA, Kyverno) в этот
+        # момент теряют lease и перезапускаются. Причина обычно в спайке fsync:
+        # смотреть EtcdFsyncLatencySpike и дашборд etcd в Grafana.
         - alert: EtcdLeaderChangesFrequent
           # max, not sum: every member counts the same election.
           expr: max(increase(etcd_server_leader_changes_seen_total{job="etcd"}[1h])) >= 2
@@ -16,12 +20,11 @@ spec:
             severity: warning
           annotations:
             summary: "etcd: {{ $value | humanize }} смен лидера за час"
-            description: |
-              Каждая смена лидера останавливает запись в API на секунды. Контроллеры
-              с lease (Longhorn CSI, barman plugin, CNPG, KEDA, Kyverno) в этот
-              момент теряют lease и перезапускаются. Причина обычно в спайке fsync:
-              смотреть EtcdFsyncLatencySpike и дашборд etcd в Grafana.
 
+        # Норма для etcd меньше 25ms, выше 0.5s leader heartbeat уже не
+        # успевает. Ищи, что в это время писало на системный диск ноды
+        # (снапшоты и rebuild Longhorn, бэкапы, образы):
+        # talosctl -n <ip> dashboard
         - alert: EtcdFsyncLatencySpike
           # Keeps a single-scrape spike visible for 15m
           expr: |
@@ -33,9 +36,4 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "etcd на {{ $labels.instance }}: WAL fsync p99 {{ $value | humanizeDuration }}"
-            description: |
-              Норма для etcd меньше 25ms, выше 0.5s leader heartbeat уже не
-              успевает. Ищи, что в это время писало на системный диск ноды
-              (снапшоты и rebuild Longhorn, бэкапы, образы):
-              talosctl -n <ip> dashboard
+            summary: "etcd на {{ $labels.instance }}: медленный диск, fsync {{ $value | humanizeDuration }}"

@@ -9,6 +9,10 @@ spec:
       rules:
         # last_sync moves only after a successful loop: catches login/ACL/router
         # failures /healthz misses. 1200 s = 3 missed 5m loops.
+        # LAN records on the OpenWrt router are no longer updated.
+        # Check: kubectl -n external-dns-openwrt logs deploy/external-dns-openwrt -c webhook
+        # Likely causes: router unreachable, rpcd login/ACL changed, password rotated
+        # without a pod restart. Runbook: obsidian "External DNS OpenWrt".
         - alert: ExternalDNSOpenWrtSyncStale
           expr: |
             time() - external_dns_controller_last_sync_timestamp_seconds{namespace="external-dns-openwrt"} > 1200
@@ -16,9 +20,4 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: external-dns-openwrt has not synced LAN DNS for over 20 minutes
-            description: |
-              LAN records on the OpenWrt router are no longer updated.
-              Check: kubectl -n external-dns-openwrt logs deploy/external-dns-openwrt -c webhook
-              Likely causes: router unreachable, rpcd login/ACL changed, password rotated
-              without a pod restart. Runbook: obsidian "External DNS OpenWrt".
+            summary: "DNS на домашнем роутере не обновляется 20 минут"

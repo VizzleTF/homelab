@@ -10,21 +10,26 @@ spec:
     - name: remnawave-panel
       rules:
         # Самый ранний и громкий алерт группы: тишина неотличима от здоровья.
+        # Скрейп vps-panel:9101 не отвечает. Варианты: лёг backend, лёг nginx на
+        # vps-panel, отвалился netbird-peer скрейпера, ротировали METRICS_PASS
+        # мимо OpenBao (тогда будет 401).
+        # kubectl -n crowdsec-scraper exec deploy/crowdsec-scraper -c vmagent -- wget -qO- 127.0.0.1:8429/api/v1/targets
+        # ssh vps-panel 'sudo docker ps --filter name=remnawave'
+        # ssh vps-panel 'curl -s -o /dev/null -w "%{http_code}\n" http://100.64.0.0:9101/metrics'   # ждём 401
         - alert: RemnawavePanelMetricsAbsent
           expr: absent(up{job="remnawave-panel"}) == 1 or up{job="remnawave-panel"} == 0
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "Метрики панели Remnawave не приходят >5m"
-            description: |
-              Скрейп vps-panel:9101 не отвечает. Варианты: лёг backend, лёг nginx на
-              vps-panel, отвалился netbird-peer скрейпера, ротировали METRICS_PASS
-              мимо OpenBao (тогда будет 401).
-              kubectl -n crowdsec-scraper exec deploy/crowdsec-scraper -c vmagent -- wget -qO- 127.0.0.1:8429/api/v1/targets
-              ssh vps-panel 'sudo docker ps --filter name=remnawave'
-              ssh vps-panel 'curl -s -o /dev/null -w "%{http_code}\n" http://100.64.0.0:9101/metrics'   # ждём 401
+            summary: "Панель Remnawave не отдаёт метрики"
 
+        # remnawave_node_status=0 больше 10 минут для node_name={{ $labels.node_name }}
+        # (uuid={{ $labels.node_uuid }}).
+        # Прежде чем подозревать саму ноду — проверить DNS/регистратора и баны
+        # Wazuh (iptables -S INPUT): оба сценария уже выглядели как «нода сломалась».
+        # ssh vps-panel 'rwapi GET /api/nodes | jq -r ".response[] | \"\(.name) \(.isConnected)\""'
+        # dig +short {{ $labels.node_name }}.vpn.example.org
         - alert: RemnawaveNodeDown
           expr: |
             (remnawave_node_status == 0)
@@ -33,16 +38,13 @@ spec:
           labels:
             severity: critical
           annotations:
-            summary: "Нода {{ $labels.node_name }} отвалилась от панели"
-            description: |
-              remnawave_node_status=0 больше 10 минут для node_name={{ $labels.node_name }}
-              (uuid={{ $labels.node_uuid }}).
-              Прежде чем подозревать саму ноду — проверить DNS/регистратора и баны
-              Wazuh (iptables -S INPUT): оба сценария уже выглядели как «нода сломалась».
-              ssh vps-panel 'rwapi GET /api/nodes | jq -r ".response[] | \"\(.name) \(.isConnected)\""'
-              dig +short {{ $labels.node_name }}.vpn.example.org
+            summary: "VPN-нода {{ $labels.node_name }} отвалилась от панели"
 
         # 2h: ночной провал до нуля у 13 пользователей штатен.
+        # Все ноды на связи с панелью, но онлайн нулевой. Проверить сквозную
+        # выдачу подписки (поломка бывает избирательной по User-Agent):
+        # ssh vps-panel 'rwsub Ivan'
+        # ssh vps-panel 'rwsub Ivan Happ/1.0'
         - alert: RemnawaveNoOnlineUsers
           expr: |
             sum(remnawave_users_online_stats{metricType="onlineNow"}) == 0
@@ -51,35 +53,28 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "Ни одного онлайн-пользователя >2h при живых нодах"
-            description: |
-              Все ноды на связи с панелью, но онлайн нулевой. Проверить сквозную
-              выдачу подписки (поломка бывает избирательной по User-Agent):
-              ssh vps-panel 'rwsub Ivan'
-              ssh vps-panel 'rwsub Ivan Happ/1.0'
+            summary: "VPN: никого онлайн 2 часа"
 
         # Единичный рестарт (деплой) не шумит.
+        # ssh vps-panel 'cd /opt/remnawave && sudo docker compose logs --tail 200 remnawave'
+        # Проверить OOM: ssh vps-panel 'sudo dmesg -T | grep -i oom | tail'
         - alert: RemnawaveBackendFlapping
           expr: resets(remnawave_process_uptime_seconds[1h]) > 2
           for: 0m
           labels:
             severity: warning
           annotations:
-            summary: "Backend панели рестартовал {{ $value }} раз за час"
-            description: |
-              ssh vps-panel 'cd /opt/remnawave && sudo docker compose logs --tail 200 remnawave'
-              Проверить OOM: ssh vps-panel 'sudo dmesg -T | grep -i oom | tail'
+            summary: "Панель Remnawave перезапускалась {{ $value }} раз за час"
 
+        # Backend панели throttled. Смотреть remnawave_process_rss_bytes и
+        # remnawave_process_heap_used_bytes рядом — обычно это утечка heap.
         - alert: RemnawaveEventLoopLag
           expr: remnawave_process_event_loop_p99_ms > 200
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "Event loop p99 {{ $value | humanize }}ms >15m"
-            description: |
-              Backend панели throttled. Смотреть remnawave_process_rss_bytes и
-              remnawave_process_heap_used_bytes рядом — обычно это утечка heap.
+            summary: "Панель Remnawave тормозит (event loop {{ $value | humanize }}ms)"
 
     # Textfile-метрики (job=node): vpn-healthcheck на vps-panel */30, xhttp-health.sh */5.
     # Исходники: vps/node-configs/bin/{vpn-healthcheck,xhttp-health.sh}.
@@ -88,20 +83,20 @@ spec:
         # Подробности только в логе на хосте. "_" -> " ": Robusta шлёт в Telegram legacy
         # Markdown, непарный "_" (backup_local) в *summary* роняет sendMessage.
         # for 35m: cron runs every 30 min, so one flaky run (the value holds 30 min) never fires
+        # Причина: `ssh vps-panel 'sudo cat /var/log/vpn-health.last'`
+        # Перепроверить: `ssh vps-panel 'sudo vpn-healthcheck'`
         - alert: VpnHealthcheckFailed
           expr: vpn_health_check{job="node"} == 0
           for: 35m
           labels:
             severity: warning
           annotations:
-            summary: 'vpn-healthcheck на vps-panel: проверка {{ reReplaceAll "_" " " $labels.check }} дала WARN или FAIL'
-            description: |
-              Причина: `ssh vps-panel 'sudo cat /var/log/vpn-health.last'`
-              Перепроверить: `ssh vps-panel 'sudo vpn-healthcheck'`
+            summary: 'Проверка VPN не прошла: {{ reReplaceAll "_" " " $labels.check }}'
 
         # Без правила последняя единица выглядит как здоровье.
         # Cron */30 (since 2026-10-30): two missed runs. unless-ветка вместо absent():
         # лежит vps-panel или mesh — серии up нет, и правило молчит само.
+        # ssh vps-panel 'cat /etc/cron.d/vpn-health; sudo tail /var/log/vpn-health.log'
         - alert: VpnHealthcheckStale
           expr: |
             time() - vpn_health_last_run_timestamp_seconds{job="node"} > 3600
@@ -111,11 +106,10 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "vpn-healthcheck не запускался >1h"
-            description: |
-              ssh vps-panel 'cat /etc/cron.d/vpn-health; sudo tail /var/log/vpn-health.log'
+            summary: "Проверка VPN не запускалась больше часа"
 
         # unless-ветка: .prom пропал целиком — серия исчезает, а не стареет.
+        # ssh {{ $labels.host }} 'cat /etc/cron.d/xhttp-health; tail /var/log/xhttp-health.log'
         - alert: XhttpHealthStale
           expr: |
             time() - xhttp_health_last_run_timestamp_seconds{job="node"} > 1200
@@ -125,59 +119,53 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.host }}: xhttp-health.sh не отрабатывал >20m"
-            description: |
-              ssh {{ $labels.host }} 'cat /etc/cron.d/xhttp-health; tail /var/log/xhttp-health.log'
+            summary: "{{ $labels.host }}: проверка XHTTP не запускалась 20 минут"
 
         # Дублирует RemnawaveNodeDown со стороны хоста: работает и при лежащей панели.
+        # ssh {{ $labels.host }} 'docker ps -a --filter name=remnanode; pgrep -c rw-core'
+        # Поднимать только compose: cd /opt/remnanode && docker compose up -d
         - alert: XhttpNodeProcessDown
           expr: xhttp_remnanode_up{job="node"} == 0 or xhttp_rwcore_up{job="node"} == 0
           for: 10m
           labels:
             severity: critical
           annotations:
-            summary: "{{ $labels.host }}: remnanode/rw-core не запущен"
-            description: |
-              ssh {{ $labels.host }} 'docker ps -a --filter name=remnanode; pgrep -c rw-core'
-              Поднимать только compose: cd /opt/remnanode && docker compose up -d
+            summary: "VPN-нода {{ $labels.host }}: xray не запущен"
 
         # rw-core жив, а сокета нет или он завис: 5xx всем, ночью без трафика не видно.
+        # nginx отдаёт /xhttppath/ в этот сокет; без него XHTTP не работает ни у кого.
+        # ssh {{ $labels.host }} 'ls -la /dev/shm/xrxh.socket; curl -s -o /dev/null -w "%{http_code}\n" --unix-socket /dev/shm/xrxh.socket http://localhost/'
+        # Пересоздать: cd /opt/remnanode && docker compose up -d --force-recreate
         - alert: XhttpSocketDown
           expr: xhttp_socket_up{job="node"} == 0
           for: 10m
           labels:
             severity: critical
           annotations:
-            summary: "{{ $labels.host }}: /dev/shm/xrxh.socket нет или не отвечает"
-            description: |
-              nginx отдаёт /xhttppath/ в этот сокет; без него XHTTP не работает ни у кого.
-              ssh {{ $labels.host }} 'ls -la /dev/shm/xrxh.socket; curl -s -o /dev/null -w "%{http_code}\n" --unix-socket /dev/shm/xrxh.socket http://localhost/'
-              Пересоздать: cd /opt/remnanode && docker compose up -d --force-recreate
+            summary: "VPN-нода {{ $labels.host }}: XHTTP не работает (нет сокета)"
 
         # Любое значение > 0 = 5xx всем.
+        # Проверить worker_rlimit_nofile 65535 и worker_connections 16384 в nginx.conf.
+        # ssh {{ $labels.host }} 'grep -E "rlimit|worker_conn" /etc/nginx/nginx.conf'
         - alert: XhttpNginxEmfile
           expr: xhttp_emfile_window{job="node"} > 0
           for: 0m
           labels:
             severity: critical
           annotations:
-            summary: "{{ $labels.host }}: nginx 'Too many open files' ({{ $value }} за 5m)"
-            description: |
-              Проверить worker_rlimit_nofile 65535 и worker_connections 16384 в nginx.conf.
-              ssh {{ $labels.host }} 'grep -E "rlimit|worker_conn" /etc/nginx/nginx.conf'
+            summary: "VPN-нода {{ $labels.host }}: nginx упёрся в лимит открытых файлов"
 
         # Фон ~0.5 за окно плюс всплески при reload xray. Среднее за 15m: одно тихое
         # окно между всплесками не сбрасывает for.
+        # ssh {{ $labels.host }} "awk '\$5 ~ /^\/xhttppath\// && \$7 ~ /^5/' /var/log/nginx/access.log | tail"
+        # ssh {{ $labels.host }} 'tail -50 /var/log/nginx/error.log'
         - alert: XhttpErrorsHigh
           expr: avg_over_time(xhttp_5xx_window{job="node"}[15m]) > 30
           for: 5m
           labels:
             severity: warning
           annotations:
-            summary: "{{ $labels.host }}: в среднем {{ $value | humanize }} XHTTP 5xx за 5m"
-            description: |
-              ssh {{ $labels.host }} "awk '\$5 ~ /^\/xhttppath\// && \$7 ~ /^5/' /var/log/nginx/access.log | tail"
-              ssh {{ $labels.host }} 'tail -50 /var/log/nginx/error.log'
+            summary: "VPN-нода {{ $labels.host }}: {{ $value | humanize }} ошибок XHTTP за 5 минут"
 
         # пишут tun*-reaper.sh на vps-panel каждые 3m; новый туннель = новая ветка в обоих summary
         - alert: ReverseTunnelDown
@@ -189,6 +177,7 @@ spec:
             summary: >-
               {{ if eq $labels.tunnel "tun2" }}Роутер родителей{{ else if eq $labels.tunnel "tun3" }}Домашний роутер{{ else if eq $labels.tunnel "tun4" }}Роутер сестры{{ else }}Роутер за {{ $labels.tunnel }}{{ end }} не на связи >15m
 
+        # ssh vps-panel 'sudo crontab -l | grep reaper; sudo bash -n /usr/local/bin/tun2-reaper.sh'
         - alert: ReverseTunnelMetricStale
           expr: time() - node_textfile_mtime_seconds{job="node",file=~".*/reverse_tunnel_tun.*"} > 900
           for: 10m
@@ -197,5 +186,3 @@ spec:
           annotations:
             summary: >-
               {{ $t := reReplaceAll ".*reverse_tunnel_(tun[0-9]+).*" "$1" $labels.file }}Статус туннеля {{ if eq $t "tun2" }}роутера родителей{{ else if eq $t "tun3" }}домашнего роутера{{ else if eq $t "tun4" }}роутера сестры{{ else }}{{ $t }}{{ end }} устарел: reaper на {{ $labels.host }} молчит >15m
-            description: |
-              ssh vps-panel 'sudo crontab -l | grep reaper; sudo bash -n /usr/local/bin/tun2-reaper.sh'

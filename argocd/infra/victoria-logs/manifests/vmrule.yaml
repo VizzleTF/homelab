@@ -7,6 +7,10 @@ spec:
   groups:
     - name: victoria-logs
       rules:
+        # Хранилище логов не отвечает 5+ минут. Vector буферизует на диск
+        # (dataDir /vector-data-dir), но при длительном downtime начнутся потери.
+        # kubectl -n victoria-logs get pods
+        # kubectl -n victoria-logs logs sts/victoria-logs-server
         - alert: VictoriaLogsDown
           expr: absent(up{job=~".*victoria-logs.*"}) == 1 or up{job=~".*victoria-logs.*"} == 0
           for: 5m
@@ -14,24 +18,21 @@ spec:
             severity: critical
           annotations:
             summary: "VictoriaLogs недоступен"
-            description: |
-              Хранилище логов не отвечает 5+ минут. Vector буферизует на диск
-              (dataDir /vector-data-dir), но при длительном downtime начнутся потери.
-              kubectl -n victoria-logs get pods
-              kubectl -n victoria-logs logs sts/victoria-logs-server
 
         # Both can be "up" while nothing is written; ~20-30 rows/s is normal.
+        # 15 минут ни одной строки — Vector жив, но не доставляет.
+        # kubectl -n victoria-logs logs ds/victoria-logs-vector --tail=100
         - alert: VictoriaLogsNoIngestion
           expr: sum(rate(vl_rows_ingested_total[15m])) == 0
           for: 15m
           labels:
             severity: warning
           annotations:
-            summary: "VictoriaLogs не принимает логи"
-            description: |
-              15 минут ни одной строки — Vector жив, но не доставляет.
-              kubectl -n victoria-logs logs ds/victoria-logs-vector --tail=100
+            summary: "VictoriaLogs не получает логи 15 минут"
 
+        # Текущий объём {{ $value | humanizePercentage }} от доступного места.
+        # Опции: увеличить PVC, снизить retentionPeriod (сейчас 7d), сузить
+        # retentionDiskSpaceUsage (сейчас 9GiB).
         - alert: VictoriaLogsDiskUsageHigh
           # Filesystem fill of the storage volume: same label set on both series, unlike vl_data_size_bytes (type=) vs free (path=).
           expr: |
@@ -40,14 +41,14 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "VictoriaLogs: диск заполнен более чем на 80%"
-            description: |
-              Текущий объём {{ $value | humanizePercentage }} от доступного места.
-              Опции: увеличить PVC, снизить retentionPeriod (сейчас 7d), сузить
-              retentionDiskSpaceUsage (сейчас 9GiB).
+            summary: "VictoriaLogs: диск занят на {{ $value | humanizePercentage }}"
 
         # No VictoriaLogsRowsDropped: cascades from DiskUsageHigh/Down (Alert Cleanup.md #24).
 
+        # DaemonSet vector не отдаёт метрики 5+ минут на части узлов.
+        # Сбор логов остановлен — исторические логи будут с gap-ом.
+        # kubectl -n victoria-logs get ds
+        # kubectl -n victoria-logs logs ds/victoria-logs-vector --tail=100
         - alert: VectorDown
           expr: absent(up{job=~".*vector.*"}) == 1 or up{job=~".*vector.*"} == 0
           for: 5m
@@ -55,10 +56,5 @@ spec:
             severity: warning
           annotations:
             summary: "Vector не собирает логи"
-            description: |
-              DaemonSet vector не отдаёт метрики 5+ минут на части узлов.
-              Сбор логов остановлен — исторические логи будут с gap-ом.
-              kubectl -n victoria-logs get ds
-              kubectl -n victoria-logs logs ds/victoria-logs-vector --tail=100
 
         # No VectorSinkErrors: cascades from VictoriaLogsDown (Alert Cleanup.md #36).

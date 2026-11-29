@@ -8,6 +8,8 @@ spec:
     - name: renovate
       rules:
         # No RenovateCronJobFailing: KubeJobFailed covers it.
+        # Daily scan CronJob has not completed successfully for >48h.
+        # Likely causes: PAT expired, Vault/ESO sync broken, pod OOM.
         - alert: RenovateScanMissing
           # CronJob status, not Jobs: Jobs vanish after 24h (TTL) and
           # job_name=~"renovate-.*" also matches renovate-notify.
@@ -17,7 +19,4 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: No successful Renovate scan in the last 48h
-            description: |
-              Daily scan CronJob has not completed successfully for >48h.
-              Likely causes: PAT expired, Vault/ESO sync broken, pod OOM.
+            summary: "Renovate не сканировал репозиторий 48 часов"

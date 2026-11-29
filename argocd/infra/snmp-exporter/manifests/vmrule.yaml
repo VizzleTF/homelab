@@ -11,42 +11,44 @@ spec:
   groups:
     - name: nas
       rules:
+        # snmp_exporter 10 минут не может опросить NAS 10.11.12.237. Либо NAS лежит (Garage S3, бэкапы VolSync, CNPG Barman), либо
+        # в DSM выключен SNMPv3 или сменился пароль (home/homelab/k8s/snmp-exporter/synology).
         - alert: NasSnmpDown
           expr: up{job="nas"} == 0
           for: 10m
           labels:
             severity: critical
           annotations:
-            summary: "NAS is not answering SNMP"
-            description: "snmp_exporter 10 минут не может опросить NAS 10.11.12.237. Либо NAS лежит (Garage S3, бэкапы VolSync, CNPG Barman), либо в DSM выключен SNMPv3 или сменился пароль (home/homelab/k8s/snmp-exporter/synology)."
+            summary: "NAS не отвечает по SNMP"
 
+        # raidStatus={{ $value }} (11 Degrade, 12 Crashed). Ещё один отказ диска — потеря данных. Проверить Storage Manager в DSM.
         - alert: NasRaidDegraded
           expr: raidStatus{job="nas"} == 11 or raidStatus{job="nas"} == 12
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "NAS {{ $labels.raidName }} is degraded or crashed"
-            description: "raidStatus={{ $value }} (11 Degrade, 12 Crashed). Ещё один отказ диска — потеря данных. Проверить Storage Manager в DSM."
+            summary: "NAS: массив {{ $labels.raidName }} деградировал"
 
+        # Диск {{ $labels.diskID }} сообщает статус {{ $value }}. Готовить замену, проверить Storage Manager в DSM.
         - alert: NasDiskUnhealthy
           expr: diskStatus{job="nas"} >= 4 or diskHealthStatus{job="nas"} > 1
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "NAS disk {{ $labels.diskID }} is unhealthy"
-            description: "Диск {{ $labels.diskID }} сообщает статус {{ $value }}. Готовить замену, проверить Storage Manager в DSM."
+            summary: "NAS: диск {{ $labels.diskID }} неисправен"
 
+        # За сутки на диске {{ $labels.diskID }} прибавилось {{ $value }} bad sectors. Рост — ранний признак отказа.
         - alert: NasDiskBadSectors
           # SSDs report -1 (not supported). Not increase(): VictoriaMetrics counts a new series' first value as growth.
           expr: diskBadSector{job="nas"} - diskBadSector{job="nas"} offset 1d > 0
           labels:
             severity: warning
           annotations:
-            summary: "NAS disk {{ $labels.diskID }} gained bad sectors"
-            description: "За сутки на диске {{ $labels.diskID }} прибавилось {{ $value }} bad sectors. Рост — ранний признак отказа."
+            summary: "NAS: на диске {{ $labels.diskID }} +{{ $value }} битых секторов за сутки"
 
+        # Synology сообщает сбой системы, питания или вентилятора (статус {{ $value }}, норма 1). Проверить Info Center в DSM.
         - alert: NasSystemFault
           expr: |
             systemStatus{job="nas"} != 1 or powerStatus{job="nas"} != 1
@@ -55,9 +57,9 @@ spec:
           labels:
             severity: critical
           annotations:
-            summary: "NAS reports a hardware fault"
-            description: "Synology сообщает сбой системы, питания или вентилятора (статус {{ $value }}, норма 1). Проверить Info Center в DSM."
+            summary: "NAS: аппаратный сбой (питание, вентилятор или система)"
 
+        # Диск выше 70 °C полчаса, NVMe скоро начнёт троттлить. Проверить вентиляторы и температуру в стойке.
         - alert: NasDiskTemperatureHigh
           # All disks are SSD; M.2 NVMe idle at 43-54°C (2026-10-30), so HDD-style 55°C would flap.
           expr: diskTemperature{job="nas"} > 70
@@ -65,9 +67,9 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "NAS disk {{ $labels.diskID }} is at {{ $value }}°C"
-            description: "Диск выше 70 °C полчаса, NVMe скоро начнёт троттлить. Проверить вентиляторы и температуру в стойке."
+            summary: "NAS: диск {{ $labels.diskID }} нагрелся до {{ $value }}°C"
 
+        # На томе меньше 10% места. Туда пишут Garage S3 и бэкапы.
         - alert: NasVolumeFull
           # Storage pools report 0 free once fully allocated to volumes: volumes only.
           expr: raidFreeSize{job="nas",raidName=~"Volume.*"} / raidTotalSize{job="nas",raidName=~"Volume.*"} < 0.1
@@ -75,5 +77,4 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: "NAS {{ $labels.raidName }} is {{ $value | humanizePercentage }} free"
-            description: "На томе меньше 10% места. Туда пишут Garage S3 и бэкапы."
+            summary: "NAS: на {{ $labels.raidName }} свободно {{ $value | humanizePercentage }}"

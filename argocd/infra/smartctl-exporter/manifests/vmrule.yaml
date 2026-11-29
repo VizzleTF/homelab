@@ -8,52 +8,47 @@ spec:
   groups:
     - name: smartctl-exporter
       rules:
+        # Device {{ $labels.device }} reports {{ $value }} media errors — failing media. Replace the drive.
         - alert: SmartCTLDeviceMediaErrors
           expr: smartctl_device_media_errors != 0
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "Disk {{ $labels.device }} on {{ $labels.instance }} has media errors"
-            description: |
-              Device {{ $labels.device }} reports {{ $value }} media errors — failing media. Replace the drive.
+            summary: "Диск {{ $labels.device }} на {{ $labels.node }}: {{ $value }} ошибок носителя, пора менять"
 
+        # Device {{ $labels.device }} controller raised a critical warning (NVMe critical_warning bitmap != 0).
         - alert: SmartCTLDeviceCriticalWarning
           expr: smartctl_device_critical_warning != 0
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "Disk {{ $labels.device }} on {{ $labels.instance }} critical controller warning"
-            description: |
-              Device {{ $labels.device }} controller raised a critical warning (NVMe critical_warning bitmap != 0).
+            summary: "Диск {{ $labels.device }} на {{ $labels.node }}: критическое предупреждение контроллера"
 
+        # Device {{ $labels.device }} overall SMART health status is not PASSED — drive is failing.
         - alert: SmartCTLDeviceBadStatus
           expr: smartctl_device_status != 1
           for: 5m
           labels:
             severity: critical
           annotations:
-            summary: "Disk {{ $labels.device }} on {{ $labels.instance }} reports bad SMART status"
-            description: |
-              Device {{ $labels.device }} overall SMART health status is not PASSED — drive is failing.
+            summary: "Диск {{ $labels.device }} на {{ $labels.node }}: SMART не PASSED, диск умирает"
 
+        # NVMe available spare on {{ $labels.device }} dropped below the manufacturer threshold — wear-out approaching.
         - alert: SmartCTLDeviceAvailableSpareLow
           expr: smartctl_device_available_spare_threshold > smartctl_device_available_spare
           for: 10m
           labels:
             severity: warning
           annotations:
-            summary: "Disk {{ $labels.device }} on {{ $labels.instance }} under available-spare threshold"
-            description: |
-              NVMe available spare on {{ $labels.device }} dropped below the manufacturer threshold — wear-out approaching.
+            summary: "Диск {{ $labels.device }} на {{ $labels.node }} изношен, резерв ниже порога"
 
+        # Device {{ $labels.device }} current temperature {{ $value }}°C exceeds 60°C — check airflow.
         - alert: SmartCTLDeviceTemperatureHigh
           expr: smartctl_device_temperature{temperature_type="current"} > 60
           for: 10m
           labels:
             severity: warning
           annotations:
-            summary: "Disk {{ $labels.device }} on {{ $labels.instance }} over 60°C"
-            description: |
-              Device {{ $labels.device }} current temperature {{ $value }}°C exceeds 60°C — check airflow.
+            summary: "Диск {{ $labels.device }} на {{ $labels.node }} нагрелся до {{ $value }}°C"

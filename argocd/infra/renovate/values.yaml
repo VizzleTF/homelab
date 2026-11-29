@@ -187,6 +187,11 @@ homelab-common:
               "${FG_API}/$1"
           }
 
+          # forgejo returns local-offset timestamps (+02:00); fromdateiso8601 takes only Z
+          JQ_TS='def ts: capture("^(?<d>.{19})(?<z>Z|(?<s>[+-])(?<h>[0-9]{2}):(?<m>[0-9]{2}))$")
+            | (.d + "Z" | fromdateiso8601) - (if .z == "Z" then 0
+              else ((.h|tonumber)*3600 + (.m|tonumber)*60) * (if .s == "+" then 1 else -1 end) end);'
+
           clean_title() {
             printf '%s' "$1" \
               | sed -e 's/^chore(deps): //' -e 's/^Update //' -e 's/^Pin //' \
@@ -195,101 +200,56 @@ homelab-common:
 
           # Renovate PRs carry no labels here: match by author login.
           closed=$(fg_get "repos/${REPO}/pulls?state=closed&sort=newest&limit=50")
-          merged_tsv=$(printf '%s' "$closed" | jq -r --argjson s "$DAY_AGO" --arg a "$PR_AUTHOR" '
+          merged_tsv=$(printf '%s' "$closed" | jq -r --argjson s "$DAY_AGO" --arg a "$PR_AUTHOR" "$JQ_TS"'
             [ .[]
               | select(.user.login == $a)
               | select(.merged_at != null)
-              | select((.merged_at | fromdateiso8601) > $s)
+              | select((.merged_at | ts) > $s)
             ] | sort_by(.merged_at) | .[]
             | [ (.number|tostring), .title, .html_url ]
             | @tsv')
           merged_count=$(printf '%s' "$merged_tsv" | grep -c . || true)
 
-          merged_block=""
-          if [ "$merged_count" -gt 0 ]; then
-            merged_block=$(printf '%s\n' "$merged_tsv" | while IFS="$(printf '\t')" read -r num title url; do
-              [ -n "$num" ] || continue
-              printf '  • <a href="%s">#%s</a> %s\n' "$url" "$num" "$(clean_title "$title")"
-            done)
-          fi
-
-          open_prs=$(fg_get "repos/${REPO}/pulls?state=open&limit=50")
-          open_tsv=$(printf '%s' "$open_prs" | jq -r --arg a "$PR_AUTHOR" '
+          open_tsv=$(fg_get "repos/${REPO}/pulls?state=open&limit=50" | jq -r --arg a "$PR_AUTHOR" '
             [ .[] | select(.user.login == $a) ] | sort_by(.created_at) | .[]
             | [ (.number|tostring), (.mergeable|tostring), .created_at, .title, .html_url ]
             | @tsv')
           open_count=$(printf '%s' "$open_tsv" | grep -c . || true)
 
-          open_block=""
-          if [ "$open_count" -gt 0 ]; then
-            open_block=$(printf '%s\n' "$open_tsv" | while IFS="$(printf '\t')" read -r num mergeable created title url; do
-              [ -n "$num" ] || continue
-              age_days=$(( (NOW - $(printf '%s' "$created" | jq -rR 'fromdateiso8601')) / 86400 ))
-              flag=""
-              [ "$mergeable" = "false" ] && flag=" ⚠️conflict"
-              printf '  • <a href="%s">#%s</a> %s · open %sd%s\n' "$url" "$num" "$(clean_title "$title")" "$age_days" "$flag"
-            done)
-          fi
-
           dash_num=$(fg_get "repos/${REPO}/issues?state=open&type=issues&limit=50" \
             | jq -r '[.[] | select(.title == "Dependency Dashboard")][0].number // empty')
           dash_body=""
           [ -n "$dash_num" ] && dash_body=$(fg_get "repos/${REPO}/issues/${dash_num}" | jq -r '.body // ""')
+          dash_count() { printf '%s\n' "$dash_body" | grep -c "<!-- $1=" || true; }
 
-          dash_titles() {
-            printf '%s\n' "$dash_body" \
-              | grep -oE "<!-- $1=[^>]*-->.*" \
-              | sed -E "s/<!-- $1=[^>]*-->//; s/\[([^]]*)\]\([^)]*\)/\1/g" \
-              | while IFS= read -r t; do printf '%s\n' "$(clean_title "$t")"; done
-          }
-          dash_block() {
-            # $1=marker  $2=icon+label
-            titles=$(dash_titles "$1")
-            [ -n "$titles" ] || return 0
-            n=$(printf '%s\n' "$titles" | grep -c .)
-            printf '\n%s (%s)\n' "$2" "$n"
-            printf '%s\n' "$titles" | sed 's/^/  • /'
-          }
-
-          errored=$(dash_titles "retry-branch" | grep -c . || true)
-          pending_checks=$(dash_titles "approvePr-branch" | grep -c . || true)
-          pending_approval=$(dash_titles "approve-branch" | grep -c . || true)
-          rate_limited=$(dash_titles "unlimit-branch" | grep -c . || true)
-          awaiting=$(dash_titles "unschedule-branch" | grep -c . || true)
+          errored=$(dash_count "retry-branch")
+          pending_approval=$(dash_count "approve-branch")
+          queued=$(( $(dash_count "approvePr-branch") + $(dash_count "unlimit-branch") + $(dash_count "unschedule-branch") ))
           repo_problems=$(printf '%s\n' "$dash_body" \
             | awk '/^## Repository Problems/{f=1;next} /^## /{f=0} f' \
             | grep -cE '^[[:space:]]*[-]' || true)
+          dash_link="${FG_WEB}/${REPO}/issues/${dash_num:-}"
 
-          queued=$((errored + pending_checks + pending_approval + rate_limited + awaiting))
-
-          if [ "$merged_count" -eq 0 ] && [ "$open_count" -eq 0 ] && [ "$queued" -eq 0 ] && [ "$repo_problems" -eq 0 ]; then
-            printf '<b>🤖 Renovate</b> — всё тихо, ничего в очереди · %s UTC\n' \
-              "$(date -u +'%Y-%m-%d')" > /tmp/message.txt
-          else
-            {
-              printf '<b>🤖 Renovate</b> — <a href="%s/%s">%s</a> · %s UTC\n' \
-                "$FG_WEB" "$REPO" "$REPO" "$(date -u +'%Y-%m-%d')"
-
-              if [ "$merged_count" -gt 0 ]; then
-                printf '\n✅ <b>Merged (24h): %s</b>\n%s\n' "$merged_count" "$merged_block"
-              fi
-
-              if [ "$open_count" -gt 0 ]; then
-                printf '\n📂 <b>Open PRs: %s</b> <i>(not auto-merged)</i>\n%s\n' "$open_count" "$open_block"
-              fi
-
-              dash_block "retry-branch"     "❗ <b>Errored</b>"
-              dash_block "approve-branch"   "⏳ <b>Pending approval</b>"
-              dash_block "approvePr-branch" "🔁 <b>Awaiting status checks</b>"
-              dash_block "unlimit-branch"   "⏸️ <b>Rate-limited</b>"
-              dash_block "unschedule-branch" "🕓 <b>Awaiting schedule</b>"
-
-              if [ "$repo_problems" -gt 0 ]; then
-                printf '\n⚠️ <b>Repository problems (%s)</b> — <a href="%s/%s/issues/%s">see dashboard</a>\n' \
-                  "$repo_problems" "$FG_WEB" "$REPO" "${dash_num:-}"
-              fi
-            } > /tmp/message.txt
-          fi
+          {
+            printf '<b>🤖 Renovate</b> · %s\n' "$(date -u +'%d.%m')"
+            [ "$merged_count" -gt 0 ] && printf '✅ Смёржено за сутки: %s\n' "$merged_count"
+            if [ "$open_count" -gt 0 ]; then
+              printf '👀 Ждут тебя: %s\n' "$open_count"
+              printf '%s\n' "$open_tsv" | while IFS="$(printf '\t')" read -r num mergeable created title url; do
+                [ -n "$num" ] || continue
+                age_days=$(( (NOW - $(printf '%s' "$created" | jq -rR "$JQ_TS ts")) / 86400 ))
+                flag=""
+                [ "$mergeable" = "false" ] && flag=", конфликт"
+                printf '  • <a href="%s">#%s</a> %s (%sд%s)\n' "$url" "$num" "$(clean_title "$title")" "$age_days" "$flag"
+              done
+            fi
+            [ "$pending_approval" -gt 0 ] && printf '✋ <a href="%s">Ждут одобрения</a>: %s\n' "$dash_link" "$pending_approval"
+            [ "$errored" -gt 0 ] && printf '❗ <a href="%s">Ошибки</a>: %s\n' "$dash_link" "$errored"
+            [ "$repo_problems" -gt 0 ] && printf '⚠️ <a href="%s">Проблемы репозитория</a>: %s\n' "$dash_link" "$repo_problems"
+            [ "$queued" -gt 0 ] && printf '🕓 В очереди: %s\n' "$queued"
+            [ $((merged_count + open_count + pending_approval + errored + repo_problems + queued)) -eq 0 ] && printf 'Всё тихо\n'
+            true
+          } > /tmp/message.txt
 
           # Telegram caps messages at 4096 chars.
           if [ "$(wc -c < /tmp/message.txt)" -gt 4000 ]; then
