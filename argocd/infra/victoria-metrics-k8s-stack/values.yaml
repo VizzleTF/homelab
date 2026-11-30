@@ -83,6 +83,10 @@ defaultRules:
     KubeAggregatedAPIErrors: {enabled: false}
     KubeAPITerminatedRequests: {enabled: false}
 
+    # Replaced by vmrule-credential-expiry.yaml: the chart rule fires on the 10-minute
+    # admin certs Talos mints for cordon/drain during every upgrade
+    KubeClientCertificateExpiration: {enabled: false}
+
     # Talos rotates kubelet certs
     KubeletClientCertificateRenewalErrors: {enabled: false}
     KubeletServerCertificateRenewalErrors: {enabled: false}
