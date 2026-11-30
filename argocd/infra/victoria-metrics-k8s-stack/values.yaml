@@ -500,9 +500,20 @@ homelab-common:
                 - matchers:
                     - alertname=~"RobustaRunnerDown|AlertmanagerNotificationsFailing"
                   receiver: 'telegram-direct'
+                # Inhibition source only (tuppr VMRule)
+                - matchers:
+                    - alertname="ClusterUpgradeInProgress"
+                  receiver: 'null'
 
             # One event = one alert (obsidian/112 ArgoCD/Infrastructure/Alert Cleanup.md)
             inhibit_rules:
+              # tuppr upgrade (and 30 minutes after it) -> mute what node reboots trip. Alerts still
+              # firing when ClusterUpgradeInProgress resolves are delivered then.
+              - source_matchers:
+                  - alertname="ClusterUpgradeInProgress"
+                target_matchers:
+                  - alertname=~"etcd.*|Etcd.*|KubeNode.*|KubeletDown|KubeletInstanceUnreachable|KubeAPIInstanceUnreachable|KubeAggregatedAPIDown|KubeClientErrors|KubeStateMetricsListErrors|KubeStateMetricsWatchErrors|KubePodNotReady|KubeContainerWaiting|KubeDaemonSetRolloutStuck|KubeDeploymentReplicasMismatch|KubeDeploymentRolloutStuck|KubeStatefulSetReplicasMismatch|KubeStatefulSetUpdateNotRolledOut|TargetDown|LonghornNodeDown|LonghornVolumeDegraded|CiliumEndpointsNotReady|CiliumMetricsDown|CiliumPolicyDenied|CiliumStaleIPDrops|CnpgMetricsDown|TupprDown"
+
               # K8s node unreachable -> mute everything running on it
               - source_matchers:
                   - alertname="KubeNodeUnreachable"
@@ -567,6 +578,7 @@ homelab-common:
                 equal: ['alertname', 'namespace', 'instance']
 
             receivers:
+              - name: 'null'
               - name: 'robusta'
                 webhook_configs:
                   - url: http://robusta-runner.robusta.svc.cluster.local/api/alerts

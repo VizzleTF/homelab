@@ -19,18 +19,34 @@ spec:
           annotations:
             summary: "tuppr не работает, апгрейды Talos не запустятся"
 
-        # TalosUpgrade или KubernetesUpgrade CR висит в фазе healthChecking
-        # или Upgrading >2 часов. Проверь:
-        # kubectl get talosupgrade,kubernetesupgrade -A
-        # kubectl describe talosupgrade -n system-upgrade cluster
-        # # Чаще всего blocked на Longhorn rebuild — kubectl -n longhorn-system get volumes -o wide
+        # TalosUpgrade или KubernetesUpgrade не в Completed/MaintenanceWindow 3 часа подряд (полный прогон 4 нод ~2ч15м).
+        # kubectl get talosupgrade,kubernetesupgrade -A; kubectl describe talosupgrade cluster
+        # Чаще всего blocked на Longhorn rebuild — kubectl -n longhorn-system get volumes -o wide
         - alert: TupprUpgradeStuck
-          # 2h covers the worst case: 3 nodes x 45m timeout
           expr: |
-            (time() - max_over_time(tuppr_upgrade_phase_change_timestamp_seconds[3h])) > 7200
-            and on() count(tuppr_upgrade_phase{phase!~"Idle|Completed"}) > 0
-          for: 10m
+            min_over_time(max({__name__=~"tuppr_(talos|kubernetes)_upgrade_phase",phase!~"Completed|MaintenanceWindow|Failed"})[3h:5m]) == 1
           labels:
             severity: warning
           annotations:
-            summary: "Апгрейд Talos/Kubernetes висит больше 2 часов"
+            summary: "Апгрейд Talos/Kubernetes идёт больше 3 часов"
+
+        # Нода не обновилась, tuppr остановил прогон. kubectl describe talosupgrade cluster
+        - alert: TupprUpgradeFailed
+          expr: max by (name) (tuppr_talos_upgrade_nodes_failed) > 0 or max by (name) (tuppr_talos_upgrade_phase{phase="Failed"}) == 1
+          labels:
+            severity: critical
+          annotations:
+            summary: "Апгрейд Talos упал"
+
+        # Не уведомление: источник inhibit_rules в victoria-metrics-k8s-stack/values.yaml, глушит
+        # алерты нод, etcd, Longhorn и подов, пока идёт апгрейд и 30 минут после. Через 4 часа
+        # непрерывного апгрейда глушение снимается, чтобы зависший апгрейд не прятал аварии.
+        - alert: ClusterUpgradeInProgress
+          # tuppr_upgrade_progressing is 0 in HealthChecking (Longhorn rebuild), so phases are used
+          expr: |
+            max_over_time(max({__name__=~"tuppr_(talos|kubernetes)_upgrade_phase",phase!~"Completed|MaintenanceWindow|Failed"})[30m:1m]) == 1
+            unless on() min_over_time(max({__name__=~"tuppr_(talos|kubernetes)_upgrade_phase",phase!~"Completed|MaintenanceWindow|Failed"})[4h:5m]) == 1
+          labels:
+            severity: none
+          annotations:
+            summary: "Идёт апгрейд кластера"
