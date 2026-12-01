@@ -1,6 +1,6 @@
 chart: tuppr
 repoURL: ghcr.io/home-operations/charts
-targetRevision: "0.5.14"
+targetRevision: "0.5.15"
 namespace: system-upgrade
 wave: "-1"
 extraManifests: true
