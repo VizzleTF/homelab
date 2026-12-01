@@ -101,7 +101,7 @@ homelab-common:
             type: RuntimeDefault
         initContainers:
           - name: dump
-            image: ghcr.io/cloudnative-pg/postgresql:18.7-standard-bookworm
+            image: ghcr.io/cloudnative-pg/postgresql:19.0-standard-bookworm
             command: ["/bin/bash", "-c"]
             args:
               - |
