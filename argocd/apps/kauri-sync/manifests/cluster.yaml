@@ -10,7 +10,7 @@ metadata:
 spec:
   instances: 2
   # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
-  imageName: "ghcr.io/cloudnative-pg/postgresql:18.7-standard-bookworm"
+  imageName: "ghcr.io/cloudnative-pg/postgresql:19.0-standard-bookworm"
   imagePullPolicy: IfNotPresent
   primaryUpdateMethod: switchover
   # No superuser secret: nothing here needs one.
