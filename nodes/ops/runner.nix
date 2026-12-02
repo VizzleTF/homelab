@@ -1,7 +1,7 @@
 # Second runner so the required `CI / gitleaks (pull_request)` check can pass
 # while the cluster is down (else runbook S3a: disable the check by hand).
 # Same labels as the cluster runner; capacity 1 to spare Forgejo.
-{ ... }:
+{ pkgs, ... }:
 
 {
   virtualisation.podman = {
@@ -27,4 +27,8 @@
       container.network = "host";
     };
   };
+
+  # gitea-actions-runner 6.x clones actions with host git, but the module puts
+  # hostPackages on PATH only for host:// labels and ours are all docker://
+  systemd.services.gitea-runner-ops.path = [ pkgs.gitMinimal ];
 }
