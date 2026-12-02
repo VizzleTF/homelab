@@ -19,6 +19,17 @@ runner:
     limits:
       memory: 1024Mi
   hardenedFs: true
+  # Chart 0.56 makes the runner read-only by default. The custom playbooks
+  # need: delete_pod and cleanup_robusta_pods (pod delete), the on_schedule
+  # trigger (scheduled-jobs ConfigMap), rollout_restart (patch below).
+  rbac:
+    enablePodDelete: true
+    enableRobustaConfigMapCreate: true
+    enableRobustaConfigMapEdit: true
+  customClusterRoleRules:
+    - apiGroups: ["apps"]
+      resources: ["deployments", "statefulsets", "daemonsets"]
+      verbs: ["patch"]
   # RBAC for CNPG alert enrichment; the chart accepts only StrimziPodSet,
   # CNPGCluster, ExecutionContext.
   customCRD:
