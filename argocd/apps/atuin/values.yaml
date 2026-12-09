@@ -40,7 +40,7 @@ homelab-common:
         - name: atuin
           image:
             repository: ghcr.io/atuinsh/atuin
-            tag: "18.26.0"
+            tag: "18.27.0"
           args: ["start"]
           ports:
             - name: http
