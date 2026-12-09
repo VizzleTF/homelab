@@ -1,5 +1,5 @@
 chart: spegel
 repoURL: ghcr.io/spegel-org/helm-charts
-targetRevision: "0.8.2"
+targetRevision: "0.8.3"
 wave: "-3"
 extraManifests: true
