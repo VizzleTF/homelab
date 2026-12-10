@@ -147,7 +147,7 @@ homelab-common:
         - name: upload
           image:
             repository: rclone/rclone
-            tag: "1.76.0"
+            tag: "1.76.1"
           command: ["sh", "-c"]
           args:
             - |
@@ -332,7 +332,7 @@ homelab-common:
                 stat -c '%s' "/work/dr-pack-${ts}.tar.gz.gpg" > /work/size
                 echo "encrypted dr-pack-${ts}.tar.gz.gpg ($(cat /work/size) bytes)"
           - name: upload
-            image: rclone/rclone:1.76.0
+            image: rclone/rclone:1.76.1
             command: ["/bin/sh", "-c"]
             env:
               - name: HOME
@@ -380,7 +380,7 @@ homelab-common:
         - name: metrics
           image:
             repository: curlimages/curl
-            tag: "8.23.0"
+            tag: "8.24.0"
           command: ["/bin/sh", "-c"]
           env:
             - name: VM_URL
