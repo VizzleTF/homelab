@@ -3,7 +3,7 @@
 [tools]
 helm = "4.3.3"          # CI and chart publish install it via scripts/ci-install-helm.sh
 kubectl = "1.37.4"       # match cluster k8s version
-talosctl = "1.14.7"     # CI talos-validate job reads it from here
+talosctl = "1.14.8"     # CI talos-validate job reads it from here
 terraform = "1.17.3"    # terraform_talos/; CI talos-validate job reads it from here
 kubeconform = "0.8.0"
 task = "3.55.0"
