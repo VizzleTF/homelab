@@ -526,7 +526,7 @@ homelab-common:
               value: "3.25.0"
             - name: RCLONE_TAG
               # renovate: datasource=docker depName=rclone/rclone
-              value: "1.76.0"
+              value: "1.76.1"
             - name: BAO_TAG
               # renovate: datasource=docker depName=quay.io/openbao/openbao
               value: "2.7.3"

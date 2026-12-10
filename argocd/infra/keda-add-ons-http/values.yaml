@@ -216,7 +216,7 @@ homelab-common:
         - name: nginx
           image:
             repository: nginx
-            tag: "1.31.10-alpine"
+            tag: "1.31.11-alpine"
           ports:
             - name: http
               containerPort: 8080
