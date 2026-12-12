@@ -260,7 +260,7 @@ homelab-common:
               value: "3.25.0"
             - name: SQLITE_TAG
               # renovate: datasource=docker depName=keinos/sqlite3
-              value: "3.54.1"
+              value: "3.55.0"
           envFrom:
             - secretRef:
                 name: drill-restic
