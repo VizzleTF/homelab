@@ -1,5 +1,5 @@
 chart: renovate
 repoURL: https://docs.renovatebot.com/helm-charts
-targetRevision: "47.27.10"
+targetRevision: "47.29.5"
 wave: "2"
 extraManifests: true
