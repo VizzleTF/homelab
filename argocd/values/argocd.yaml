@@ -132,24 +132,35 @@ notifications:
     requests:
       cpu: 15m
       memory: 64Mi
-  # Alerts on apps go via vmalert (vmrule-argocd.yaml): a recipient cannot take a
-  # $secret, so the sync feed below names the chat literally (same chat as Robusta
-  # telegram_alerts). Not a webhook: retryablehttp logs the URL, and with it the bot token.
-  # The telegram service sends Markdown; app names and hex shas carry no markup.
+  # Alerts on apps go via vmalert (vmrule-argocd.yaml). The sync feed posts an ArgoSync
+  # alert to Alertmanager, whose telegram-sync receiver sends it: the telegram service
+  # reads a positive chat ID as @channel (chat not found), and a webhook to
+  # api.telegram.org logs its URL with the bot token.
   notifiers:
-    service.telegram: |
-      token: $telegram-token
+    service.webhook.alertmanager: |
+      url: http://vmalertmanager-victoria-metrics-k8s-stack.victoria-metrics.svc:9093/api/v2/alerts
+      headers:
+        - name: Content-Type
+          value: application/json
   templates:
     # multi-source apps leave sync.revision empty; take the homelab.git source's revision.
     # no commit subject: repo.GetCommitMetadata reads spec.source and panics on multi-source
     template.app-synced: |
-      message: |
-        {{- $rev := .app.status.sync.revision -}}
-        {{- range $i, $s := .app.spec.sources -}}
-        {{- if hasSuffix "/homelab.git" $s.repoURL }}{{ $rev = index $.app.status.sync.revisions $i }}{{ end -}}
-        {{- end -}}
-        {{ .app.metadata.name }} synced · {{ trunc 7 $rev }}
-        https://git.example.com/vizzle/homelab/commit/{{ $rev }}
+      webhook:
+        alertmanager:
+          method: POST
+          body: |
+            {{- $rev := "" -}}
+            {{- range $i, $s := .app.spec.sources -}}
+            {{- if hasSuffix "/homelab.git" $s.repoURL }}{{ $rev = index $.app.status.sync.revisions $i }}{{ end -}}
+            {{- end -}}
+            {{- if and (not $rev) .app.spec.source -}}
+            {{- if hasSuffix "/homelab.git" .app.spec.source.repoURL }}{{ $rev = .app.status.sync.revision }}{{ end -}}
+            {{- end -}}
+            {{- $text := printf "%s synced" .app.metadata.name -}}
+            {{- if $rev }}{{ $text = printf "%s · %s\nhttps://git.example.com/vizzle/homelab/commit/%s" $text (trunc 7 $rev) $rev }}{{ end -}}
+            [{"labels": {"alertname": "ArgoSync", "app": {{ toJson .app.metadata.name }}, "revision": {{ toJson $rev }}},
+              "annotations": {"summary": {{ toJson $text }}}}]
   triggers:
     # oncePer: selfHeal and retries re-sync the same revisions and stay silent
     trigger.on-synced: |
@@ -157,7 +168,7 @@ notifications:
         oncePer: "[app.status.sync.revision, app.status.sync.revisions]"
         send: [app-synced]
   subscriptions:
-    - recipients: [telegram:0000000000]
+    - recipients: [alertmanager]
       triggers: [on-synced]
 
 redis:
@@ -261,7 +272,8 @@ homelab-common:
         - secretKey: webhook.gogs.secret
           property: secret
 
-    # The homelab's one Telegram bot (grant `telegram`): token for the ArgoCD sync feed.
+    # The homelab's one Telegram bot (grant `telegram`). Unused since app alerts moved to
+    # vmalert; dropping it needs a manual prune (app has prune: false).
     - name: argocd-notifications-secret
       vaultPath: shared/telegram
       data:

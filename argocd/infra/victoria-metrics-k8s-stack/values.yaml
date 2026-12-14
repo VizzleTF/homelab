@@ -437,7 +437,7 @@ homelab-common:
       # PromQL queries, crowdsec-scraper remote write, pushed CronJob metrics
       - namespaces: [openbao, backup-drill, robusta, crowdsec-scraper, netbird]
         ports: [8428]
-      - namespaces: [backup-drill, wazuh, robusta]
+      - namespaces: [backup-drill, wazuh, robusta, argocd]
         ports: [9093]
 
   httpRoutes:
@@ -491,6 +491,12 @@ homelab-common:
               repeat_interval: 12h
               receiver: 'robusta'
               routes:
+                # ArgoCD sync feed (argocd/values/argocd.yaml notifications), one line per sync.
+                - matchers:
+                    - alertname="ArgoSync"
+                  receiver: 'telegram-sync'
+                  group_by: ['app', 'revision']
+                  group_wait: 0s
                 # Heartbeat to the outside Gatus on vps-fi (docs/monitoring-architecture.md);
                 # silence stops it, so the page comes from vps-fi after ~10 minutes.
                 - matchers:
@@ -609,6 +615,13 @@ homelab-common:
                   - bot_token: '{{ .bot_token }}'
                     chat_id: 0000000000
                     send_resolved: true
+              - name: 'telegram-sync'
+                telegram_configs:
+                  - bot_token: '{{ .bot_token }}'
+                    chat_id: 0000000000
+                    send_resolved: false
+                    # escaped for the ESO template; Alertmanager gets the inner text
+                    message: '{{ "{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}" }}'
 
   limitRange:
     enabled: true
