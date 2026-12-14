@@ -60,6 +60,7 @@ global:
         renovate: [telegram]
         robusta: [telegram]
         rsstt: [backup]
+        slskd: [backup, nordvpn]
         tfstate-mirror: [s3-ovh, ovh-crypt]
         trek: [backup]
         vaultwarden: [backup]
