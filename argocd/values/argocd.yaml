@@ -157,14 +157,18 @@ notifications:
             {{- if and (not $rev) .app.spec.source -}}
             {{- if hasSuffix "/homelab.git" .app.spec.source.repoURL }}{{ $rev = .app.status.sync.revision }}{{ end -}}
             {{- end -}}
-            {{- $text := printf "%s synced" .app.metadata.name -}}
-            {{- if $rev }}{{ $text = printf "%s · %s\nhttps://git.example.com/vizzle/homelab/commit/%s" $text (trunc 7 $rev) $rev }}{{ end -}}
+            {{- $health := .app.status.health.status -}}
+            {{- $text := printf "%s synced" (html .app.metadata.name) -}}
+            {{- if eq $health "Healthy" }}{{ $text = printf "✅ %s" $text }}{{ else }}{{ $text = printf "⚠️ %s · %s" $text $health }}{{ end -}}
+            {{- if $rev }}{{ $text = printf "%s · %s · <a href=\"https://git.example.com/vizzle/homelab/commit/%s\">ссылка</a>" $text (trunc 7 $rev) $rev }}{{ end -}}
             [{"labels": {"alertname": "ArgoSync", "app": {{ toJson .app.metadata.name }}, "revision": {{ toJson $rev }}},
               "annotations": {"summary": {{ toJson $text }}}}]
   triggers:
-    # oncePer: selfHeal and retries re-sync the same revisions and stay silent
+    # oncePer: selfHeal and retries re-sync the same revisions and stay silent. Changing
+    # `when` changes the key, so every app reports once more.
     trigger.on-synced: |
-      - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded']
+      # waits for health to settle, so the mark reflects the rollout
+      - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status != 'Progressing'
         oncePer: "[app.status.sync.revision, app.status.sync.revisions]"
         send: [app-synced]
   subscriptions:

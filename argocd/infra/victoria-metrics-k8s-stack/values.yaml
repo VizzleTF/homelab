@@ -620,6 +620,8 @@ homelab-common:
                   - bot_token: '{{ .bot_token }}'
                     chat_id: 0000000000
                     send_resolved: false
+                    parse_mode: HTML
+                    disable_web_page_preview: true
                     # escaped for the ESO template; Alertmanager gets the inner text
                     message: '{{ "{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}" }}'
 
