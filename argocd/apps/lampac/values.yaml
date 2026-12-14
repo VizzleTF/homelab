@@ -56,6 +56,18 @@ homelab-common:
             }
           }
 
+        # Every Lampa client runs this on load: TorrServer lives in its own app
+        # behind NordVPN (argocd/apps/torrserver), not in this pod.
+        lampainit-invc.js: |
+          var lampainit_invc = {};
+          lampainit_invc.appload = function appload() {
+            var ts = 'https://torrserver.example.com';
+            if (Lampa.Storage.get('torrserver_url', '') !== ts) Lampa.Storage.set('torrserver_url', ts);
+            Lampa.Storage.set('torrserver_use_link', 'one');
+          };
+          lampainit_invc.appready = function appready() {};
+          lampainit_invc.first_initiale = function firstinitiale() {};
+
   workloads:
     - name: lampac                  # no replicas: KEDA scales 0..1
       pod:
@@ -111,6 +123,12 @@ homelab-common:
             name: lampac-init-conf
           mountPath: /lampac/init.conf   # image WORKDIR
           subPath: init.conf
+          readOnly: true
+        lampainit-invc:
+          configMap:
+            name: lampac-init-conf
+          mountPath: /lampac/plugins/override/lampainit-invc.js
+          subPath: lampainit-invc.js
           readOnly: true
         dshm:
           emptyDir:
