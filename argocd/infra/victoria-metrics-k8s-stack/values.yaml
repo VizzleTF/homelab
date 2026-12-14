@@ -483,9 +483,11 @@ homelab-common:
               resolve_timeout: 5m
 
             route:
-              group_by: ['alertname', 'cluster', 'service']
-              group_wait: 10s
-              group_interval: 10s
+              # namespace: one message per app, not one for every namespace an alert fires in.
+              # group_interval 5m: a group that keeps changing is resent at most every 5 minutes.
+              group_by: ['alertname', 'cluster', 'namespace']
+              group_wait: 30s
+              group_interval: 5m
               repeat_interval: 12h
               receiver: 'robusta'
               routes:
@@ -500,19 +502,30 @@ homelab-common:
                 - matchers:
                     - alertname=~"RobustaRunnerDown|AlertmanagerNotificationsFailing"
                   receiver: 'telegram-direct'
-                # Inhibition source only (tuppr VMRule)
+                # Inhibition sources only: ClusterUpgradeInProgress (tuppr VMRule),
+                # AppRolloutInProgress / InfraRolloutInProgress (vmrule-argocd.yaml)
                 - matchers:
-                    - alertname="ClusterUpgradeInProgress"
+                    - severity="none"
                   receiver: 'null'
 
             # One event = one alert (obsidian/112 ArgoCD/Infrastructure/Alert Cleanup.md)
             inhibit_rules:
               # tuppr upgrade (and 30 minutes after it) -> mute what node reboots trip. Alerts still
               # firing when ClusterUpgradeInProgress resolves are delivered then.
+              # InfraRolloutInProgress: an ArgoCD sync of CNI, storage, DB operator or the metrics
+              # stack (Renovate automerge included) trips the same alerts.
               - source_matchers:
-                  - alertname="ClusterUpgradeInProgress"
+                  - alertname=~"ClusterUpgradeInProgress|InfraRolloutInProgress"
                 target_matchers:
                   - alertname=~"etcd.*|Etcd.*|KubeNode.*|KubeletDown|KubeletInstanceUnreachable|KubeAPIInstanceUnreachable|KubeAggregatedAPIDown|KubeClientErrors|KubeStateMetricsListErrors|KubeStateMetricsWatchErrors|KubePodNotReady|KubeContainerWaiting|KubeDaemonSetRolloutStuck|KubeDeploymentReplicasMismatch|KubeDeploymentRolloutStuck|KubeStatefulSetReplicasMismatch|KubeStatefulSetUpdateNotRolledOut|TargetDown|LonghornNodeDown|LonghornVolumeDegraded|CiliumEndpointsNotReady|CiliumMetricsDown|CiliumPolicyDenied|CiliumStaleIPDrops|CnpgMetricsDown|TupprDown"
+
+              # ArgoCD sync of an app (Renovate automerge, PR, selfHeal) -> mute pod churn in its
+              # namespace while it rolls out and 15 minutes after.
+              - source_matchers:
+                  - alertname="AppRolloutInProgress"
+                target_matchers:
+                  - alertname=~"KubePodNotReady|KubePodCrashLooping|KubeContainerWaiting|KubeContainerOOMKilled|KubeDeploymentReplicasMismatch|KubeDeploymentRolloutStuck|KubeStatefulSetReplicasMismatch|KubeStatefulSetUpdateNotRolledOut|KubeDaemonSetRolloutStuck|KubeDaemonSetMisScheduled|TargetDown"
+                equal: ['namespace']
 
               # K8s node unreachable -> mute everything running on it
               - source_matchers:

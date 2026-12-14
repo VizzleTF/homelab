@@ -45,3 +45,35 @@ spec:
             severity: warning
           annotations:
             summary: "Нет метрик ArgoCD, алерты по приложениям молчат"
+
+    # Not notifications: inhibit_rules sources in values.yaml (alertmanager-config), routed to null.
+    # A sync (Renovate automerge, a PR, selfHeal) restarts pods: while the app rolls out and
+    # 15 minutes after, transient alerts in its namespace stay quiet. A rollout stuck 1h stops
+    # muting (argocd_app_info is always 1 and a status change is a new series, so duration is
+    # count_over_time, not min_over_time); ArgoAppOutOfSync / ArgoAppDegraded are never muted.
+    - name: rollouts
+      rules:
+        - alert: AppRolloutInProgress
+          expr: |
+            label_replace(
+              max by (name, dest_namespace) (max_over_time((argocd_app_info{health_status="Progressing"} or argocd_app_info{sync_status="OutOfSync"})[15m:1m])),
+              "namespace", "$1", "dest_namespace", "(.+)"
+            ) == 1
+            unless on (name)
+            max by (name) (count_over_time((argocd_app_info{health_status="Progressing"} or argocd_app_info{sync_status="OutOfSync"})[1h:5m])) >= 12
+          labels:
+            severity: none
+          annotations:
+            summary: "Выкатывается {{ $labels.name }}"
+
+        # Same, for components whose restart trips alerts cluster-wide (CNI, storage, DB
+        # operator, metrics stack): mutes the ClusterUpgradeInProgress target list.
+        - alert: InfraRolloutInProgress
+          expr: |
+            max by (name) (max_over_time((argocd_app_info{name=~"cilium|longhorn|cnpg-operator|victoria-metrics-k8s-stack|openbao|external-secrets|cert-manager|kyverno", health_status="Progressing"})[15m:1m])) == 1
+            unless on (name)
+            max by (name) (count_over_time(argocd_app_info{name=~"cilium|longhorn|cnpg-operator|victoria-metrics-k8s-stack|openbao|external-secrets|cert-manager|kyverno", health_status="Progressing"}[1h:5m])) >= 12
+          labels:
+            severity: none
+          annotations:
+            summary: "Выкатывается инфраструктурный компонент {{ $labels.name }}"

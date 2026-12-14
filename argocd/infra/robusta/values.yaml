@@ -19,17 +19,10 @@ runner:
     limits:
       memory: 1024Mi
   hardenedFs: true
-  # Chart 0.56 makes the runner read-only by default. The custom playbooks
-  # need: delete_pod and cleanup_robusta_pods (pod delete), the on_schedule
-  # trigger (scheduled-jobs ConfigMap), rollout_restart (patch below).
+  # Chart 0.56 makes the runner read-only by default. delete_pod (DeleteEvictedPods)
+  # needs pod delete; nothing else writes to the cluster.
   rbac:
     enablePodDelete: true
-    enableRobustaConfigMapCreate: true
-    enableRobustaConfigMapEdit: true
-  customClusterRoleRules:
-    - apiGroups: ["apps"]
-      resources: ["deployments", "statefulsets", "daemonsets"]
-      verbs: ["patch"]
   # RBAC for CNPG alert enrichment; the chart accepts only StrimziPodSet,
   # CNPGCluster, ExecutionContext.
   customCRD:
@@ -76,7 +69,15 @@ sinksConfig:
       chat_id: 0000000000
       send_files: false
       default: false
+      # backup-drill creates and deletes drill-* workloads daily; their diffs broke Telegram
+      # Markdown (400 can't parse entities, 2026-12-13) and are noise anyway.
+      scope:
+        exclude:
+          - namespace: "drill-.*"
 
+# Notifications come from VMRules through Alertmanager only, so inhibit_rules and
+# silences (tuppr upgrades, ArgoCD rollouts) cover them; Robusta enriches and delivers.
+# Its kubewatch notifications bypass Alertmanager and are disabled below.
 customPlaybooks:
 
   # Replaces DefaultPrometheusAlertEnricher: same message without the
@@ -88,23 +89,12 @@ customPlaybooks:
     actions:
       - minimal_default_enricher: {}
 
+  # Housekeeping only, no message (KubeNodeEviction is off as noise).
   - name: "DeleteEvictedPods"
     triggers:
       - on_pod_evicted: {}
     actions:
       - delete_pod: {}
-      - create_finding:
-          aggregation_key: "AutoDeleteEvicted"
-          title: "Auto-deleted evicted pod $name"
-    sinks: [telegram_alerts]
-
-  # No create_finding: the built-in PodOOMKill already sends the message.
-  - name: "RestartOnMemoryLeak"
-    triggers:
-      - on_pod_oom_killed:
-          rate_limit: 3600
-    actions:
-      - rollout_restart: {}
 
   - name: "WorkloadChangeTracking"
     triggers:
@@ -117,33 +107,19 @@ customPlaybooks:
   # No K8s Warning Events playbook: one message per event, the exclude list
   # never kept up. State VMRules with `for:` cover it and resolve.
 
-  - name: "JobFailureEnrichment"
-    triggers:
-      - on_job_failure: {}
-    actions:
-      - create_finding:
-          aggregation_key: "JobFailure"
-          title: "Job $name in namespace $namespace failed"
-      - job_info_enricher: {}
-      - job_events_enricher: {}
-      - job_pod_enricher: {}
-    sinks: [telegram_alerts]
-
-  - name: "CleanupRobustaPods"
-    triggers:
-      - on_schedule:
-          cron_schedule_repeat:
-            cron_expression: "0 */1 * * *"
-    actions:
-      - cleanup_robusta_pods:
-          hours_back: 1
+  # Failed Jobs: KubeJobFailed (VMRule) + the built-in job enrichers of on_prometheus_alert.
 
 # KRR/Maintenance send to robusta_ui_sink (absent here) and only leave completed
-# jobs; DefaultPrometheusAlertEnricher is replaced above.
+# jobs; DefaultPrometheusAlertEnricher is replaced above. The kubewatch ones duplicate
+# KubePodCrashLooping, KubeContainerWaiting, KubeContainerOOMKilled outside Alertmanager.
 disabledPlaybooks:
   - WeeklyKRRScan
   - RobustaMaintenance
   - DefaultPrometheusAlertEnricher
+  - CrashLoopBackOff
+  - ImagePullBackOff
+  - PodOOMKill
+  - PodEvicted
 
 homelab-common:
   networkPolicy:

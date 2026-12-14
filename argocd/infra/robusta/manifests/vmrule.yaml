@@ -7,10 +7,9 @@ spec:
   groups:
     - name: robusta
       rules:
-        # Robusta Runner не отвечает 5 минут. VMAlertmanager продолжает слать webhook-и,
-        # но обрабатывать их некому: Runner — единственный receiver, telegram-fallback
-        # снят. До восстановления не доставляется ничего, включая этот алерт —
-        # он виден только в UI Alertmanager / VMAlert.
+        # Robusta Runner не отвечает 5 минут: остальные алерты не доставляются.
+        # Этот алерт идёт в telegram-direct (route в victoria-metrics-k8s-stack/values.yaml),
+        # мимо Robusta.
         - alert: RobustaRunnerDown
           expr: absent(up{job=~".*robusta-runner.*"}) == 1 or up{job=~".*robusta-runner.*"} == 0
           for: 5m

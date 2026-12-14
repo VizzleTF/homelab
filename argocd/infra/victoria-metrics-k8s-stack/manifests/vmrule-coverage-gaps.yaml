@@ -62,3 +62,19 @@ spec:
             severity: warning
           annotations:
             summary: "CronJob {{ $labels.namespace }}/{{ $labels.cronjob }}: нет успешных запусков 8 дней"
+
+    - name: workloads
+      rules:
+        # Replaces Robusta's kubewatch PodOOMKill: as a VMRule it passes through inhibit_rules
+        # and silences (rollouts, tuppr upgrades), and Robusta still enriches it.
+        # Контейнер убит по OOM: поднять limits.memory или искать утечку.
+        # kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }} | grep -A3 'Last State'
+        - alert: KubeContainerOOMKilled
+          expr: |
+            (increase(kube_pod_container_status_restarts_total[10m]) > 0)
+            and on (namespace, pod, container)
+            (kube_pod_container_status_last_terminated_reason{reason="OOMKilled"} == 1)
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.pod }}: контейнер {{ $labels.container }} убит по OOM"
