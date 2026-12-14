@@ -87,6 +87,6 @@ homelab-common:
         music:
           nfs:
             server: 10.11.12.237
-            path: /volume5/k8s_svc/music
+            path: /volume5/k8s_svc/music/library
           mountPath: /music
           readOnly: true

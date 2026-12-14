@@ -1,0 +1,165 @@
+# qBittorrent for Lidarr, all BitTorrent traffic through NordVPN (gluetun), ADR-007.
+# Kill switch: gluetun's firewall in the pod and manifests/networkpolicy-egress.yaml.
+# gluetun's HTTP proxy (:8888) gives Prowlarr's indexer requests the same exit.
+# Seeding limits, encryption and the Lidarr category live in qBittorrent.conf on the PVC.
+# obsidian 116 Plans/self-hosted-music.md
+homelab-common:
+  networkPolicy:
+    enabled: true
+    allow:
+      - namespaces: [lidarr]
+        ports: [8080]
+      - namespaces: [prowlarr]
+        ports: [8888]
+
+  persistentVolumeClaims:
+    - name: qbittorrent-config-rwo
+      accessModes:
+        - ReadWriteOnce
+      storageClassName: longhorn
+      size: 1Gi
+
+  volsync:
+    - name: qbittorrent
+      claim: qbittorrent-config-rwo
+      moverSecurityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      targets:
+        - repo: garage
+          schedule: "35 0 * * *"
+        - repo: ovh
+          schedule: "35 4 * * *"
+
+  externalSecrets:
+    - name: qbittorrent-nordvpn
+      vaultPath: torrserver/nordvpn
+      data:
+        - secretKey: WIREGUARD_PRIVATE_KEY
+          property: wireguard_private_key
+
+  httpRoutes:
+    - name: qbittorrent
+      hostname: qbittorrent
+      gateway: internal
+      service:
+        name: qbittorrent
+        port: 8080
+
+  workloads:
+    - name: qbittorrent
+      pod:
+        # Only gluetun's DNS, which resolves through the tunnel.
+        dnsPolicy: None
+        dnsConfig:
+          nameservers: [127.0.0.1]
+        securityContext:
+          seccompProfile:
+            type: RuntimeDefault
+          fsGroup: 1000
+        # Native sidecar: qBittorrent starts only after the tunnel is up.
+        initContainers:
+          - name: gluetun
+            image: ghcr.io/qdm12/gluetun:v3.41.3
+            restartPolicy: Always
+            securityContext:
+              capabilities:
+                add: [NET_ADMIN]
+            env:
+              - name: VPN_SERVICE_PROVIDER
+                value: nordvpn
+              - name: VPN_TYPE
+                value: wireguard
+              # Talos kernel has WireGuard; userspace would need /dev/net/tun.
+              - name: WIREGUARD_IMPLEMENTATION
+                value: kernelspace
+              - name: SERVER_COUNTRIES
+                value: Netherlands
+              - name: HTTPPROXY
+                value: "on"
+              # WebUI for Lidarr, the gateway and kubelet probes; HTTP proxy for Prowlarr.
+              - name: FIREWALL_INPUT_PORTS
+                value: "8080,8888"
+              # Pod CIDR: replies to the gateway and kubelet leave by eth0, not the tunnel.
+              - name: FIREWALL_OUTBOUND_SUBNETS
+                value: 10.244.0.0/16
+              - name: TZ
+                value: Europe/Nicosia
+            envFrom:
+              - secretRef:
+                  name: qbittorrent-nordvpn
+            lifecycle:
+              postStart:
+                exec:
+                  command: ["/bin/sh", "-c", "ip rule del table 51820 || true"]
+            startupProbe:
+              exec:
+                command: ["/gluetun-entrypoint", "healthcheck"]
+              periodSeconds: 5
+              timeoutSeconds: 5
+              failureThreshold: 24
+            livenessProbe:
+              exec:
+                command: ["/gluetun-entrypoint", "healthcheck"]
+              periodSeconds: 30
+              timeoutSeconds: 5
+              failureThreshold: 5
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                cpu: 300m
+                memory: 128Mi
+      containers:
+        - name: qbittorrent
+          image:
+            repository: ghcr.io/home-operations/qbittorrent
+            tag: 5.3.1
+          env:
+            - name: QBT_WEBUI_PORT
+              value: "8080"
+            - name: TZ
+              value: Europe/Nicosia
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+            # gluetun's HTTP proxy shares the pod netns; listed here for the Service
+            - name: proxy
+              containerPort: 8888
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      persistence:
+        config:
+          claim: qbittorrent-config-rwo
+          mountPath: /config
+          containers: [qbittorrent]
+        music:
+          nfs:
+            server: 10.11.12.237
+            path: /volume5/k8s_svc/music
+          mountPath: /music
+          containers: [qbittorrent]

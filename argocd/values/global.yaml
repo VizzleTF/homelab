@@ -36,6 +36,8 @@ global:
         oidc-clients: [argocd/oidc, victoria-metrics/oidc, immich/oidc, wazuh/oidc, trek/oidc, forgejo/oidc]
         # cert-manager DNS-01 reads it; path name left from the retired Cloudflare external-dns.
         cloudflare: [external-dns/cloudflare]
+        # NordLynx key of the gluetun sidecars (ADR-007).
+        nordvpn: [torrserver/nordvpn]
       namespaces:
         argocd: [valkey, telegram]
         authentik: [oidc-clients]
@@ -45,12 +47,15 @@ global:
         cnpg: [s3-ovh, cnpg-backup, db-roles, ovh-crypt]
         crowdsec-scraper: [backup]
         immich: [backup, cnpg-backup, valkey, ovh-crypt]
+        lidarr: [backup]
         may: [backup]
         navidrome: [backup]
         netbird: [backup]
         obsidian-livesync: [backup]
         openbao: [backup, openbao-ops, ovh-crypt, vps-backup]
         opencloud: [backup]
+        prowlarr: [backup]
+        qbittorrent: [backup, nordvpn]
         openwrt-backup: [s3-ovh, ovh-crypt]
         renovate: [telegram]
         robusta: [telegram]

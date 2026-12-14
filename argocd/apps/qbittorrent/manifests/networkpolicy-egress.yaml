@@ -1,0 +1,19 @@
+# Kill switch outside the pod: only the WireGuard handshake and tunnel to
+# NordVPN leave the node (ADR-007, same as torrserver). Scoped to the qBittorrent
+# pod so the VolSync movers in this namespace still reach Garage and OVH.
+# obsidian 116 Plans/self-hosted-music.md
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: egress-vpn-only
+  namespace: qbittorrent
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: qbittorrent
+  egress:
+    - toEntities: [world]
+      toPorts:
+        - ports:
+            - port: "51820"
+              protocol: UDP
