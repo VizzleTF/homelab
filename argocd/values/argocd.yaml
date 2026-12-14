@@ -133,7 +133,39 @@ notifications:
       cpu: 15m
       memory: 64Mi
   # Alerts on apps go via vmalert (vmrule-argocd.yaml): a recipient cannot take a
-  # $secret, so telegram:$telegram-chatID never delivered.
+  # $secret, so telegram:$telegram-chatID never delivered. The sync feed below uses a
+  # webhook: the telegram service sends Markdown, which breaks on `_` in commit text.
+  notifiers:
+    service.webhook.tg-sync: |
+      url: https://api.telegram.org/bot$telegram-token
+      headers:
+        - name: Content-Type
+          value: application/json
+  templates:
+    # multi-source apps leave sync.revision empty; take the homelab.git source's revision.
+    # no commit subject: repo.GetCommitMetadata reads spec.source and panics on multi-source
+    template.app-synced: |
+      webhook:
+        tg-sync:
+          method: POST
+          path: /sendMessage
+          body: |
+            {{- $rev := .app.status.sync.revision -}}
+            {{- range $i, $s := .app.spec.sources -}}
+            {{- if hasSuffix "/homelab.git" $s.repoURL }}{{ $rev = index $.app.status.sync.revisions $i }}{{ end -}}
+            {{- end -}}
+            {"chat_id": 0000000000, "link_preview_options": {"is_disabled": true},
+             "text": {{ printf "%s synced · %s\nhttps://git.example.com/vizzle/homelab/commit/%s" .app.metadata.name (trunc 7 $rev) $rev | toJson }}}
+  triggers:
+    # oncePer: selfHeal and retries re-sync the same revisions and stay silent
+    trigger.on-synced: |
+      - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded']
+        oncePer: "[app.status.sync.revision, app.status.sync.revisions]"
+        send: [app-synced]
+  # Same chat as Robusta telegram_alerts (argocd/infra/robusta/values.yaml).
+  subscriptions:
+    - recipients: [tg-sync]
+      triggers: [on-synced]
 
 redis:
   enabled: false
@@ -236,8 +268,7 @@ homelab-common:
         - secretKey: webhook.gogs.secret
           property: secret
 
-    # The homelab's one Telegram bot (grant `telegram`). Unused since app alerts moved to
-    # vmalert; dropping it needs a manual prune (app has prune: false).
+    # The homelab's one Telegram bot (grant `telegram`): token for the tg-sync webhook.
     - name: argocd-notifications-secret
       vaultPath: shared/telegram
       data:

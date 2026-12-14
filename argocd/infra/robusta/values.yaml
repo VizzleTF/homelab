@@ -52,7 +52,6 @@ kubewatch:
       serviceaccount: false
       namespace: false
 
-# `default: false` on telegram_changes, else it duplicates every alert.
 sinksConfig:
   - telegram_sink:
       name: telegram_alerts
@@ -63,17 +62,6 @@ sinksConfig:
       scope:
         exclude:
           - severity: DEBUG
-  - telegram_sink:
-      name: telegram_changes
-      bot_token: "{{ env.TG_BOT_TOKEN }}"
-      chat_id: 0000000000
-      send_files: false
-      default: false
-      # backup-drill creates and deletes drill-* workloads daily; their diffs broke Telegram
-      # Markdown (400 can't parse entities, 2026-12-13) and are noise anyway.
-      scope:
-        exclude:
-          - namespace: "drill-.*"
 
 # Notifications come from VMRules through Alertmanager only, so inhibit_rules and
 # silences (tuppr upgrades, ArgoCD rollouts) cover them; Robusta enriches and delivers.
@@ -96,13 +84,7 @@ customPlaybooks:
     actions:
       - delete_pod: {}
 
-  - name: "WorkloadChangeTracking"
-    triggers:
-      - on_kubernetes_resource_operation:
-          resources: ["deployment", "daemonset", "statefulset", "ingress"]
-    actions:
-      - resource_babysitter: {}
-    sinks: [telegram_changes]
+  # No change feed: ArgoCD notifications post each sync (argocd/values/argocd.yaml).
 
   # No K8s Warning Events playbook: one message per event, the exclude list
   # never kept up. State VMRules with `for:` cover it and resolve.
