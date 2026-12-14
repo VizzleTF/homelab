@@ -622,7 +622,7 @@ homelab-common:
                     send_resolved: false
                     parse_mode: HTML
                     # escaped for the ESO template; Alertmanager gets the inner text
-                    message: '{{ "{{ range .Alerts }}{{ .Annotations.summary }}{{ end }}" }}'
+                    message: '{{ `{{ range .Alerts }}{{ .Annotations.summary }}{{ if .Labels.revision }} · <a href="https://git.example.com/vizzle/homelab/commit/{{ .Labels.revision }}">ссылка</a>{{ end }}{{ end }}` }}'
 
   limitRange:
     enabled: true
