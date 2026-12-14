@@ -132,9 +132,6 @@ homelab-common:
               value: /music/downloads/slskd
             - name: SLSKD_INCOMPLETE_DIR
               value: /music/downloads/slskd-incomplete
-            # no shares are configured: nothing is uploaded
-            - name: SLSKD_NO_SHARE_SCAN
-              value: "true"
             - name: TZ
               value: Europe/Nicosia
           securityContext:

@@ -96,7 +96,7 @@ homelab-common:
             - name: TRACK_EXTENSION
               value: mp3
             # Synology NFS rejects the original modes
-            - name: KEEP_PERMISSIONS
+            - name: SLSKD_KEEP_PERMISSIONS
               value: "false"
             # Monday's ListenBrainz playlist, fetched on Tuesday
             - name: WEEKLY_EXPLORATION_SCHEDULE
