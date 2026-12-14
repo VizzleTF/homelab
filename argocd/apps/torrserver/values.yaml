@@ -1,0 +1,130 @@
+# TorrServer for Lampa, all BitTorrent traffic through NordVPN (gluetun).
+# Kill switch in two layers: gluetun's firewall inside the pod and the Cilium
+# egress allowlist in manifests/networkpolicy-egress.yaml outside it.
+# obsidian 116 Plans/torrserver-vpn.md
+homelab-common:
+  networkPolicy:
+    enabled: true
+
+  externalSecrets:
+    - name: torrserver-nordvpn
+      vaultPath: torrserver/nordvpn
+      data:
+        - secretKey: WIREGUARD_PRIVATE_KEY
+          property: wireguard_private_key
+
+  httpRoutes:
+    - name: torrserver
+      hostname: torrserver
+      gateway: internal
+      service:
+        name: torrserver
+        port: 8090
+
+  workloads:
+    - name: torrserver
+      # gluetun's ip rules outlive a crashed container: never two pods (gluetun wiki, Kubernetes).
+      spec:
+        strategy:
+          type: Recreate
+      pod:
+        # Only gluetun's DNS, which resolves through the tunnel: tracker names
+        # must not reach kube-dns and the home uplink.
+        dnsPolicy: None
+        dnsConfig:
+          nameservers: [127.0.0.1]
+        securityContext:
+          seccompProfile:
+            type: RuntimeDefault
+          fsGroup: 1000
+        # Native sidecar: torrserver starts only after the tunnel is up.
+        initContainers:
+          - name: gluetun
+            image: ghcr.io/qdm12/gluetun:v3.41.3
+            restartPolicy: Always
+            securityContext:
+              capabilities:
+                add: [NET_ADMIN]
+            env:
+              - name: VPN_SERVICE_PROVIDER
+                value: nordvpn
+              - name: VPN_TYPE
+                value: wireguard
+              # Talos kernel has WireGuard; userspace would need /dev/net/tun.
+              - name: WIREGUARD_IMPLEMENTATION
+                value: kernelspace
+              - name: SERVER_COUNTRIES
+                value: Netherlands
+              # TorrServer API and web UI for the gateway and kubelet probes.
+              - name: FIREWALL_INPUT_PORTS
+                value: "8090"
+              # Pod CIDR: replies to the gateway and kubelet leave by eth0, not the tunnel.
+              - name: FIREWALL_OUTBOUND_SUBNETS
+                value: 10.244.0.0/16
+              - name: TZ
+                value: Europe/Nicosia
+            envFrom:
+              - secretRef:
+                  name: torrserver-nordvpn
+            lifecycle:
+              postStart:
+                exec:
+                  command: ["/bin/sh", "-c", "ip rule del table 51820 || true"]
+            startupProbe:
+              exec:
+                command: ["/gluetun-entrypoint", "healthcheck"]
+              periodSeconds: 5
+              timeoutSeconds: 5
+              failureThreshold: 24
+            livenessProbe:
+              exec:
+                command: ["/gluetun-entrypoint", "healthcheck"]
+              periodSeconds: 30
+              timeoutSeconds: 5
+              failureThreshold: 5
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                cpu: 300m
+                memory: 128Mi
+      containers:
+        - name: torrserver
+          # Tags are `MatriX.N[.M]`; renovate.json maps them to semver.
+          image:
+            repository: ghcr.io/yourok/torrserver
+            tag: MatriX.152
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8090
+          readinessProbe:
+            httpGet:
+              path: /echo
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /echo
+              port: http
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      # Settings and the torrent list reset on restart, as under lampac before.
+      persistence:
+        data:
+          emptyDir: {}
+          mountPath: /opt/ts
+          containers: [torrserver]

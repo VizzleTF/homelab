@@ -1,0 +1,18 @@
+# Kill switch outside the pod: only the WireGuard handshake and tunnel to
+# NordVPN leave the node. With gluetun down, misconfigured or replaced, torrent
+# traffic is dropped as `Policy denied` instead of leaving with the home IP.
+# Gluetun resolves nothing before the tunnel (bundled server list), so no
+# kube-dns rule. obsidian 116 Plans/torrserver-vpn.md
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: egress-vpn-only
+  namespace: torrserver
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [world]
+      toPorts:
+        - ports:
+            - port: "51820"
+              protocol: UDP

@@ -88,6 +88,11 @@
       "allowedVersions": "!/^v/"
     },
     {
+      "description": "TorrServer tags are `MatriX.N[.M]`: docker versioning cannot order them.",
+      "matchPackageNames": ["ghcr.io/yourok/torrserver"],
+      "versioning": "regex:^MatriX\\.(?<major>\\d+)(\\.(?<minor>\\d+))?(\\.(?<patch>\\d+))?$"
+    },
+    {
       "description": "Group `apps`: updates under argocd/apps/** go in one batch PR; a bad bump takes down one app, not the cluster.",
       "matchFileNames": ["argocd/apps/**"],
       "groupName": "apps"

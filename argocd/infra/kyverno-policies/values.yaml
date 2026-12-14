@@ -10,6 +10,7 @@ vpolExclude:
     - longhorn-system          # instance/share managers, engine images
     - netbird                  # WireGuard routing peers
     - crowdsec-scraper         # netbird peer
+    - torrserver               # gluetun sidecar (NET_ADMIN)
     - wazuh                    # operator pods + privileged VolSync mover
     - victoria-metrics         # node-exporter (hostPID/hostNetwork)
     - victoria-logs            # vector reads /var/log on the host

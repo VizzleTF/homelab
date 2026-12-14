@@ -30,6 +30,11 @@ homelab-common:
             "chromium": {
               "enable": false
             },
+            "LampaWeb": {
+              "initPlugins": {
+                "torrserver": false
+              }
+            },
             "BaseModule": {
               "SkipModules": [
                 "OnlineUKR",
@@ -45,7 +50,8 @@ homelab-common:
                 "Tracks",
                 "Transcoding",
                 "WebLog",
-                "NextHUB"
+                "NextHUB",
+                "TorrServer"
               ]
             }
           }
@@ -59,14 +65,6 @@ homelab-common:
         securityContext:
           seccompProfile:
             type: RuntimeDefault
-        # Off control-plane: it downloads and runs the TorrServer binary at runtime.
-        affinity:
-          nodeAffinity:
-            requiredDuringSchedulingIgnoredDuringExecution:
-              nodeSelectorTerms:
-                - matchExpressions:
-                    - key: node-role.kubernetes.io/control-plane
-                      operator: DoesNotExist
       containers:
         - name: lampac
           # Tags exist as `X.Y.Z` and `vX.Y.Z`; renovate.json locks the non-v scheme.
