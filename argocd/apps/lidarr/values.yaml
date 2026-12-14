@@ -13,7 +13,8 @@ homelab-common:
       accessModes:
         - ReadWriteOnce
       storageClassName: longhorn
-      size: 1Gi
+      # album covers of ~300 artists filled 1Gi on the first import (2026-12-14)
+      size: 5Gi
 
   volsync:
     - name: lidarr
