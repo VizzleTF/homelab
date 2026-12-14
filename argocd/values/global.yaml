@@ -38,6 +38,8 @@ global:
         cloudflare: [external-dns/cloudflare]
         # NordLynx key of the gluetun sidecars (ADR-007).
         nordvpn: [torrserver/nordvpn]
+        # Explo calls the slskd API.
+        slskd-api: [slskd/app]
       namespaces:
         argocd: [valkey, telegram]
         authentik: [oidc-clients]
@@ -46,6 +48,7 @@ global:
         cleanbot: [backup]
         cnpg: [s3-ovh, cnpg-backup, db-roles, ovh-crypt]
         crowdsec-scraper: [backup]
+        explo: [backup, slskd-api]
         immich: [backup, cnpg-backup, valkey, ovh-crypt]
         lidarr: [backup]
         may: [backup]

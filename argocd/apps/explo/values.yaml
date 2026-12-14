@@ -1,0 +1,136 @@
+# Explo: weekly ListenBrainz exploration playlist into Navidrome, tracks from slskd
+# with YouTube as the fallback. Files land in library/explo/<playlist>;
+# --clean-downloads drops last week's. obsidian 116 Plans/self-hosted-music.md
+homelab-common:
+  networkPolicy:
+    enabled: true
+
+  persistentVolumeClaims:
+    - name: explo-config-rwo
+      accessModes:
+        - ReadWriteOnce
+      storageClassName: longhorn
+      size: 1Gi
+
+  volsync:
+    - name: explo
+      claim: explo-config-rwo
+      moverSecurityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      targets:
+        - repo: garage
+          schedule: "55 1 * * *"
+        - repo: ovh
+          schedule: "55 4 * * *"
+
+  externalSecrets:
+    - name: explo-app
+      vaultPath: explo/app
+      data:
+        - secretKey: LISTENBRAINZ_USER
+          property: listenbrainz_user
+        - secretKey: LISTENBRAINZ_USER_TOKEN
+          property: listenbrainz_token
+        - secretKey: SYSTEM_USERNAME
+          property: navidrome_user
+        - secretKey: SYSTEM_PASSWORD
+          property: navidrome_password
+        - secretKey: UI_PASSWORD
+          property: ui_password
+        - secretKey: SLSKD_API_KEY
+          vaultPath: slskd/app
+          property: api_key
+
+  httpRoutes:
+    - name: explo
+      hostname: explo
+      gateway: internal
+      service:
+        name: explo
+        port: 7288
+
+  workloads:
+    - name: explo
+      pod:
+        # root entrypoint: pip-upgrades yt-dlp, then su-exec to PUID
+        securityContext:
+          fsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault
+      containers:
+        - name: explo
+          image:
+            repository: ghcr.io/lumepart/explo
+            tag: v1.2.0
+          envFrom:
+            - secretRef:
+                name: explo-app
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: Europe/Nicosia
+            - name: WEB_UI
+              value: "true"
+            - name: UI_USERNAME
+              value: admin
+            # .env written by the web UI, kept on the PVC
+            - name: WEB_ENV_PATH
+              value: /opt/explo/config/.env
+            - name: EXPLO_SYSTEM
+              value: subsonic
+            - name: SYSTEM_URL
+              value: http://navidrome.navidrome.svc.cluster.local:4533
+            - name: DOWNLOAD_SERVICES
+              value: slskd,youtube
+            - name: SLSKD_URL
+              value: http://slskd.slskd.svc.cluster.local:5030
+            - name: SLSKD_MIGRATE_DOWNLOADS
+              value: "true"
+            - name: EXTENSIONS
+              value: mp3
+            - name: TRACK_EXTENSION
+              value: mp3
+            # Synology NFS rejects the original modes
+            - name: KEEP_PERMISSIONS
+              value: "false"
+            # Monday's ListenBrainz playlist, fetched on Tuesday
+            - name: WEEKLY_EXPLORATION_SCHEDULE
+              value: "15 0 * * 2"
+            - name: WEEKLY_EXPLORATION_FLAGS
+              value: --clean-downloads
+          ports:
+            - name: http
+              containerPort: 7288
+          readinessProbe:
+            tcpSocket:
+              port: http
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      persistence:
+        config:
+          claim: explo-config-rwo
+          mountPath: /opt/explo/config
+        data:
+          nfs:
+            server: 10.11.12.237
+            path: /volume5/k8s_svc/music/library/explo
+          mountPath: /data
+        slskd:
+          nfs:
+            server: 10.11.12.237
+            path: /volume5/k8s_svc/music/downloads/slskd
+          mountPath: /slskd

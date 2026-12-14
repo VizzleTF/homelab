@@ -4,6 +4,9 @@
 homelab-common:
   networkPolicy:
     enabled: true
+    allow:
+      - namespaces: [explo]
+        ports: [5030]
 
   persistentVolumeClaims:
     - name: slskd-config-rwo

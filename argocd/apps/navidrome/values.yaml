@@ -3,7 +3,9 @@
 homelab-common:
   networkPolicy:
     enabled: true
-    # explo and lidarr trigger scans (stages 4-5): add them here then.
+    allow:
+      - namespaces: [explo]
+        ports: [4533]
 
   persistentVolumeClaims:
     - name: navidrome-data-rwo
