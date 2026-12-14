@@ -61,7 +61,7 @@ defaultRules:
     StreamAggrFlushTimeout: {enabled: false}
     RecordingRulesNoData: {enabled: false}
 
-    # One event = one alert: obsidian/112 ArgoCD/Infrastructure/Alert Cleanup.md.
+    # One event = one alert: obsidian/112 ArgoCD/Infrastructure/Alerting Architecture.md.
     # Cascades are muted by inhibit_rules; here go twins and non-actionable noise.
 
     # Overcommit is intentional
@@ -508,7 +508,7 @@ homelab-common:
                     - severity="none"
                   receiver: 'null'
 
-            # One event = one alert (obsidian/112 ArgoCD/Infrastructure/Alert Cleanup.md)
+            # One event = one alert (obsidian/112 ArgoCD/Infrastructure/Alerting Architecture.md)
             inhibit_rules:
               # tuppr upgrade (and 30 minutes after it) -> mute what node reboots trip. Alerts still
               # firing when ClusterUpgradeInProgress resolves are delivered then.

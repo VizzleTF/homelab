@@ -43,7 +43,7 @@ spec:
           annotations:
             summary: "VictoriaLogs: диск занят на {{ $value | humanizePercentage }}"
 
-        # No VictoriaLogsRowsDropped: cascades from DiskUsageHigh/Down (Alert Cleanup.md #24).
+        # No VictoriaLogsRowsDropped: cascades from DiskUsageHigh/Down.
 
         # DaemonSet vector не отдаёт метрики 5+ минут на части узлов.
         # Сбор логов остановлен — исторические логи будут с gap-ом.
@@ -57,4 +57,4 @@ spec:
           annotations:
             summary: "Vector не собирает логи"
 
-        # No VectorSinkErrors: cascades from VictoriaLogsDown (Alert Cleanup.md #36).
+        # No VectorSinkErrors: cascades from VictoriaLogsDown.

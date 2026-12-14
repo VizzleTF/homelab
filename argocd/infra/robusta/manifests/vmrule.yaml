@@ -18,5 +18,4 @@ spec:
           annotations:
             summary: "Robusta не работает, алерты не доставляются"
 
-        # Без PlaybookErrors / DiscoveryErrors: ложные срабатывания на transient'ах
-        # (Alert Cleanup.md #29).
+        # Без PlaybookErrors / DiscoveryErrors: ложные срабатывания на transient'ах.
