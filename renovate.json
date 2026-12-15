@@ -98,13 +98,6 @@
       "groupName": "apps"
     },
     {
-      "description": "home-operations also tags develop builds of Lidarr and Prowlarr (3.2.x, 4.0.x ahead of the upstream stable release), and their database migrations cannot be rolled back. Own PR, no automerge: merge only an upstream stable release (Lidarr/Lidarr, Prowlarr/Prowlarr GitHub releases). Out of `apps` so the held PR does not hold the batch.",
-      "matchPackageNames": ["ghcr.io/home-operations/lidarr", "ghcr.io/home-operations/prowlarr"],
-      "groupName": "servarr",
-      "automerge": false,
-      "addLabels": ["needs-review"]
-    },
-    {
       "description": "Group `infra`: infra components, AppSet templates, standalone Applications and shared values go in one batch PR. CRD-carrying charts are excluded and get a PR each: a CRD change keeps argocd-diff red until the PR is labelled diff-reviewed, and inside the batch it held every harmless bump with it (PR #815, 2026-10-07).",
       "matchFileNames": [
         "argocd/infra/**",

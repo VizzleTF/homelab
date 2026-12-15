@@ -11,8 +11,6 @@ vpolExclude:
     - netbird                  # WireGuard routing peers
     - crowdsec-scraper         # netbird peer
     - torrserver               # gluetun sidecar (NET_ADMIN)
-    - qbittorrent              # gluetun sidecar (NET_ADMIN)
-    - slskd                    # gluetun sidecar (NET_ADMIN)
     - wazuh                    # operator pods + privileged VolSync mover
     - victoria-metrics         # node-exporter (hostPID/hostNetwork)
     - victoria-logs            # vector reads /var/log on the host
