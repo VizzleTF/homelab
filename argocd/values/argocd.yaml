@@ -171,8 +171,10 @@ notifications:
     # oncePer: selfHeal and retries re-sync the same revisions and stay silent. Changing
     # `when` or `oncePer` changes the key, so every app reports once more.
     trigger.on-synced: |
-      # waits for health to settle, so the mark reflects the rollout
-      - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.health.status != 'Progressing'
+      # waits for health to settle, so the mark reflects the rollout. Skips selfHeal syncs of
+      # chosen resources (operation.sync.resources): argocd re-applies the two Secrets ESO
+      # rewrites, and that sync carries the newest commit, which looked like a new deploy.
+      - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.operationState.operation.sync.resources == nil and app.status.health.status != 'Progressing'
         oncePer: "[app.status.operationState.syncResult.revision, app.status.operationState.syncResult.revisions]"
         send: [app-synced]
   subscriptions:
