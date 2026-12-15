@@ -11,6 +11,8 @@ let
   domain = pkgs.writeText "haos.xml" ''
     <domain type='kvm'>
       <name>haos</name>
+      <!-- fixed: without it every re-define clashes with the existing domain -->
+      <uuid>1fd65b8d-6e04-423c-9b98-a710ce6999c6</uuid>
       <memory unit='GiB'>4</memory>
       <vcpu>2</vcpu>
       <os firmware='efi'>
@@ -88,11 +90,18 @@ in
 
   systemd.services.haos-vm = {
     description = "Define and start the Home Assistant OS VM";
+    # switch-to-configuration does not start new netdev units on its own
     after = [
       "libvirtd.service"
       "network-online.target"
+      "br-lan-netdev.service"
+      "br-iot-netdev.service"
     ];
-    requires = [ "libvirtd.service" ];
+    requires = [
+      "libvirtd.service"
+      "br-lan-netdev.service"
+      "br-iot-netdev.service"
+    ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
     path = [
