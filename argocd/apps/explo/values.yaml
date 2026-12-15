@@ -74,8 +74,6 @@ homelab-common:
               value: "1000"
             - name: TZ
               value: Europe/Nicosia
-            - name: WEB_UI
-              value: "true"
             - name: UI_USERNAME
               value: admin
             # .env written by the web UI, kept on the PVC
