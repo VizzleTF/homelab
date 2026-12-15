@@ -45,13 +45,6 @@ let
           <mac address='52:54:00:a5:00:13'/>
           <model type='virtio'/>
         </interface>
-        <!-- onboard Intel Bluetooth for BLE devices (Xiaomi scale); the host does not use it -->
-        <hostdev mode='subsystem' type='usb' managed='yes'>
-          <source>
-            <vendor id='0x8087'/>
-            <product id='0x0a2a'/>
-          </source>
-        </hostdev>
         <!-- localhost only: `virsh screenshot` and `virsh send-key` reach the ha CLI on tty1 -->
         <graphics type='vnc' listen='127.0.0.1' autoport='yes'/>
         <video><model type='virtio'/></video>
