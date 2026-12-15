@@ -45,6 +45,13 @@ let
           <mac address='52:54:00:a5:00:13'/>
           <model type='virtio'/>
         </interface>
+        <!-- whole USB controller via VFIO: its only device is the Intel 8087:0a2a
+             Bluetooth, which fails HCI reset (tx timeout -110) when passed as a USB hostdev -->
+        <hostdev mode='subsystem' type='pci' managed='yes'>
+          <source>
+            <address domain='0x0000' bus='0x00' slot='0x14' function='0x0'/>
+          </source>
+        </hostdev>
         <!-- localhost only: `virsh screenshot` and `virsh send-key` reach the ha CLI on tty1 -->
         <graphics type='vnc' listen='127.0.0.1' autoport='yes'/>
         <video><model type='virtio'/></video>
@@ -83,6 +90,13 @@ in
       "vnet*"
     ];
   };
+
+  # VFIO for the USB controller handed to the VM (VT-d is on in firmware, off in the kernel by default)
+  boot.kernelParams = [
+    "intel_iommu=on"
+    "iommu=pt"
+  ];
+  boot.kernelModules = [ "vfio-pci" ];
 
   virtualisation.libvirtd = {
     enable = true;
