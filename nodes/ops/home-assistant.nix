@@ -45,6 +45,9 @@ let
           <mac address='52:54:00:a5:00:13'/>
           <model type='virtio'/>
         </interface>
+        <!-- localhost only: `virsh screenshot` and `virsh send-key` reach the ha CLI on tty1 -->
+        <graphics type='vnc' listen='127.0.0.1' autoport='yes'/>
+        <video><model type='virtio'/></video>
         <serial type='pty'/>
         <console type='pty'/>
         <channel type='unix'>
