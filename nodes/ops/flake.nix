@@ -26,6 +26,7 @@
           ./metrics.nix
           ./runner.nix
           ./wazuh.nix
+          ./home-assistant.nix
         ];
       };
     };
