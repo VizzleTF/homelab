@@ -35,15 +35,19 @@ let
           <source file='/var/lib/libvirt/images/haos.qcow2'/>
           <target dev='vda' bus='virtio'/>
         </disk>
+        <!-- pinned: HAOS keys its network config to enp1s0/enp2s0, and the VFIO
+             controller's PCI bridge would otherwise shift them -->
         <interface type='bridge'>
           <source bridge='br-lan'/>
           <mac address='52:54:00:a5:00:01'/>
           <model type='virtio'/>
+          <address type='pci' domain='0x0000' bus='0x01' slot='0x00' function='0x0'/>
         </interface>
         <interface type='bridge'>
           <source bridge='br-iot'/>
           <mac address='52:54:00:a5:00:13'/>
           <model type='virtio'/>
+          <address type='pci' domain='0x0000' bus='0x02' slot='0x00' function='0x0'/>
         </interface>
         <!-- whole USB controller via VFIO: its only device is the Intel 8087:0a2a
              Bluetooth, which fails HCI reset (tx timeout -110) when passed as a USB hostdev -->
