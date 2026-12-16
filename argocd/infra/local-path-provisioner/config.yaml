@@ -1,5 +1,5 @@
 chart: local-path-provisioner
 repoURL: https://charts.containeroo.ch
-targetRevision: "0.0.39"
+targetRevision: "0.0.40"
 wave: "-4"
 extraManifests: true
