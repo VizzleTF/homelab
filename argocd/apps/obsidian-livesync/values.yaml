@@ -13,7 +13,7 @@ extraSecretName: obsidian-livesync-couchdb-creds
 
 image:
   repository: couchdb  # pinned: Renovate needs repository next to tag
-  tag: "3.5.3"
+  tag: "3.5.4"
 
 persistentVolume:
   enabled: true
