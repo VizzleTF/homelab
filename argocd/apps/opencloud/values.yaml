@@ -22,6 +22,8 @@ homelab-common:
         runAsUser: 1000
         runAsGroup: 1000
         fsGroup: 1000
+        # Always touches ctime of every file, so restic rereads the whole volume
+        fsGroupChangePolicy: OnRootMismatch
       targets:
         - repo: garage
           schedule: "35 1 * * *"
