@@ -21,6 +21,15 @@ metricsServer:
 webhooks:
   revisionHistoryLimit: 2
 
+# Lease renewals are etcd writes (default every 2 s); 15 s retry (2026-12).
+env:
+  - name: KEDA_OPERATOR_LEADER_ELECTION_LEASE_DURATION
+    value: 60s
+  - name: KEDA_OPERATOR_LEADER_ELECTION_RENEW_DEADLINE
+    value: 40s
+  - name: KEDA_OPERATOR_LEADER_ELECTION_RETRY_PERIOD
+    value: 15s
+
 homelab-common:
   # Covers keda-add-ons-http too (same namespace). No scrape there, so no victoria-metrics allow.
   networkPolicy:

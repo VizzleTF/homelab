@@ -1,5 +1,10 @@
 # Chart default request is 250m CPU per component; real p95 is 2-9m.
 operator:
+  # Lease renewals are etcd writes (default every 2 s); 15 s retry (2026-12).
+  extraEnvs:
+    KEDA_HTTP_OPERATOR_LEADER_ELECTION_LEASE_DURATION: 60s
+    KEDA_HTTP_OPERATOR_LEADER_ELECTION_RENEW_DEADLINE: 40s
+    KEDA_HTTP_OPERATOR_LEADER_ELECTION_RETRY_PERIOD: 15s
   resources:
     requests:
       cpu: 20m
