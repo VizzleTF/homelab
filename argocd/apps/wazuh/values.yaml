@@ -112,7 +112,8 @@ cluster:
           <vulnerability-detection>
             <enabled>yes</enabled>
             <index-status>yes</index-status>
-            <feed-update-interval>60m</feed-update-interval>
+            <!-- each update rewrites ~4.5 GB of the CVE db; hourly cost 36 GB/day of SSD writes -->
+            <feed-update-interval>7d</feed-update-interval>
           </vulnerability-detection>
           <global>
             <white_list>127.0.0.1</white_list>
