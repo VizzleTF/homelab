@@ -1,4 +1,4 @@
 chart: authentik
 repoURL: https://charts.goauthentik.io/
-targetRevision: "2026.11.0"
+targetRevision: "2026.11.1"
 wave: "2"
