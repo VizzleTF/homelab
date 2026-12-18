@@ -13,7 +13,11 @@ homelab-common:
           schedule: "30 1 * * *"
         - repo: ovh
           schedule: "30 6 * * 0"
+    # Direct: a Snapshot clone rewrote all 18 GB nightly and stalled etcd fsync on
+    # the disk it landed on (2026-12). Read is not atomic.
     - name: opencloud-data
+      copyMethod: Direct
+      cacheStorageClass: longhorn-volsync-clone
       moverSecurityContext:
         runAsUser: 1000
         runAsGroup: 1000
