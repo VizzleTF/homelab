@@ -29,6 +29,8 @@ spec:
       max_connections: "100"
       shared_buffers: "64MB"
       archive_timeout: "30min"
+      # Near-idle: zero-filling a 16 MB segment per archive_timeout was most of the writes.
+      wal_init_zero: "off"
       wal_compression: "lz4"
       # Logins with their client, for Wazuh.
       log_connections: "on"
