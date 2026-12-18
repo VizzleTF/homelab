@@ -8,6 +8,12 @@ metadata:
 spec:
   validationActions: [Deny]
   failurePolicy: Fail
+  # One controller kind: with several, Kyverno 1.20 orders the webhook rules at
+  # random and rewrites the webhook config in etcd 8-13 times a minute. Pods are
+  # checked either way.
+  autogen:
+    podControllers:
+      controllers: [deployments]
   matchConstraints:
     resourceRules:
       - apiGroups: [""]
