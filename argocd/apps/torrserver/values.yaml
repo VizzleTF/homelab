@@ -28,11 +28,11 @@ homelab-common:
         strategy:
           type: Recreate
       pod:
-        # Only gluetun's DNS, which resolves through the tunnel: tracker names
-        # must not reach kube-dns and the home uplink.
+        # Public DNS through the tunnel: tracker names must not reach kube-dns
+        # and the home uplink.
         dnsPolicy: None
         dnsConfig:
-          nameservers: [127.0.0.1]
+          nameservers: [1.1.1.1]
         securityContext:
           seccompProfile:
             type: RuntimeDefault
@@ -55,6 +55,10 @@ homelab-common:
                 value: kernelspace
               - name: SERVER_COUNTRIES
                 value: Netherlands
+              # Its DNS server forwards .local names to the resolv.conf nameserver,
+              # which is itself: retracker.local looped at 1500 queries/s (2026-12).
+              - name: DNS_SERVER
+                value: "off"
               # TorrServer API and web UI for the gateway and kubelet probes.
               - name: FIREWALL_INPUT_PORTS
                 value: "8090"

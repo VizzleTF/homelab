@@ -18,6 +18,8 @@ homelab-common:
         port: 8080
 
   configMaps:
+    # gst: browsers cannot decode the AC3/E-AC3 audio of most torrents; lampac
+    # remuxes MKV to HLS with AAC audio and asks for the audio track.
     - name: init-conf
       data:
         init.conf: |
@@ -33,7 +35,19 @@ homelab-common:
             "LampaWeb": {
               "initPlugins": {
                 "torrserver": false
-              }
+              },
+              "customPlugins": [
+                {
+                  "url": "{localhost}/gst.js",
+                  "status": 1,
+                  "name": "GStreamer",
+                  "author": "lampac"
+                }
+              ]
+            },
+            "gst": {
+              "enable": true,
+              "trusted_origins": ["https://torrserver.example.com"]
             },
             "BaseModule": {
               "SkipModules": [
