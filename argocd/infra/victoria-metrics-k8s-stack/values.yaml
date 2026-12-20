@@ -437,7 +437,7 @@ homelab-common:
       # PromQL queries, crowdsec-scraper remote write, pushed CronJob metrics
       - namespaces: [openbao, backup-drill, robusta, crowdsec-scraper, netbird]
         ports: [8428]
-      - namespaces: [backup-drill, wazuh, robusta, argocd]
+      - namespaces: [backup-drill, wazuh, robusta, argocd, asf]
         ports: [9093]
 
   httpRoutes:

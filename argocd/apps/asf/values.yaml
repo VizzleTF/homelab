@@ -1,0 +1,310 @@
+# ArchiSteamFarm: drops Steam trading cards on one account, 02:00-08:00 Cyprus time
+# and while person.ivan is away in Home Assistant.
+# ASF never starts the bot itself (Enabled: false); the night-shift sidecar does.
+# kubectl -n asf exec deploy/asf -c night-shift -- asf pause|resume|status
+# Login, the QR code comes in the asf container log:
+# kubectl -n asf logs -f --tail=0 deploy/asf -c asf & kubectl -n asf exec deploy/asf -c night-shift -- asf login; kill %1
+# obsidian 116 Plans/archisteamfarm.md
+homelab-common:
+  networkPolicy:
+    enabled: true
+    # Home Assistant: presence of person.ivan.
+    lanEgress: [10.11.12.160/32]
+
+  # Steam session token and the night-shift state. No backup: a lost volume costs one login.
+  persistentVolumeClaims:
+    - name: asf-config
+      accessModes: [ReadWriteOnce]
+      storageClassName: longhorn
+      size: 1Gi
+
+  externalSecrets:
+    - name: asf-config
+      vaultPath: asf/steam
+      data:
+        - secretKey: steam_login
+          property: steam_login
+        - secretKey: ipc_password
+          property: ipc_password
+        - secretKey: ha_token
+          property: ha_token
+      templateData:
+        IPC_PASSWORD: "{{ .ipc_password }}"
+        HA_TOKEN: "{{ .ha_token }}"
+        # Headless false: ASF refuses the QR login in headless mode. The pod has no stdin,
+        # so any other prompt reads EOF and stops the bot instead of hanging.
+        # UpdatePeriod 0: Renovate updates the image, ASF must not replace itself.
+        ASF.json: |
+          {
+            "Headless": false,
+            "IPCPassword": {{ .ipc_password | toJson }},
+            "UpdatePeriod": 0
+          }
+        # BotBehaviour 64 = DisableIncomingTradesParsing, FarmingPreferences 2 =
+        # ShutdownOnFarmingFinished, OnlineStatus 0 = Offline, RemoteCommunication 0 = None.
+        # No password: the login is by QR code, then by the session token on the volume.
+        main.json: |
+          {
+            "BotBehaviour": 64,
+            "Enabled": false,
+            "FarmingPreferences": 2,
+            "MachineName": "homelab-asf",
+            "OnlineStatus": 0,
+            "RemoteCommunication": 0,
+            "SteamLogin": {{ .steam_login | toJson }},
+            "TradingPreferences": 0
+          }
+
+  httpRoutes:
+    - name: asf
+      hostname: asf
+      gateway: internal
+      service:
+        name: asf
+        port: 1242
+
+  configMaps:
+    - name: ipc                     # -> ConfigMap asf-ipc
+      data:
+        IPC.config: |
+          {"Kestrel": {"Endpoints": {"HTTP": {"Url": "http://*:1242"}}}}
+    - name: night-shift             # -> ConfigMap asf-night-shift
+      data:
+        asf: |
+          #!/bin/sh
+          # usage: asf pause | resume | status | login; no argument = the sidecar loop
+          set -euo pipefail
+          API=http://127.0.0.1:1242/Api
+          HOLD=/state/hold     # why the bot must not start; absent = farm on schedule
+          LOGIN=/state/login   # epoch until which `asf login` may run the bot by day
+          AWAY_MIN=900         # seconds away from home before a daytime start
+          started=0
+          ha_denied=0
+
+          api() {   # method path [json]
+            curl -sf -m 30 -X "$1" -H "Authentication: $IPC_PASSWORD" \
+              -H 'Content-Type: application/json' -d "${3:-}" "$API/$2"
+          }
+
+          bot() { api GET Bot/main | jq -ce .Result.main; }
+
+          alert() {   # name severity summary
+            jq -n --arg n "$1" --arg sev "$2" --arg sum "$3" \
+              '[{labels: {alertname: $n, severity: $sev, namespace: "asf"}, annotations: {summary: $sum}}]' \
+              | curl -sf -m 30 -H 'Content-Type: application/json' -d @- "$AM_URL/api/v2/alerts"
+          }
+
+          at_night() { h=$(date +%H); [ "$h" -ge 2 ] && [ "$h" -lt 8 ]; }
+
+          # No answer, unknown or unavailable counts as home. Once the bot runs, moving
+          # between zones (last_changed resets) does not stop it.
+          # Home Assistant bans the node IP after 5 rejected tokens, and ha.example.com comes
+          # from the same IPs: after one rejection never ask again until a restart.
+          away() {
+            [ "$ha_denied" = 0 ] || return 1
+            code=$(curl -s -m 10 -o /tmp/person -w '%{http_code}' -H "Authorization: Bearer $HA_TOKEN" \
+              "$HA_URL/api/states/person.ivan") || return 1
+            case $code in 401|403)
+              ha_denied=1
+              alert AsfHomeAssistantDenied warning "Steam: Home Assistant отклонил токен ASF, фарм вне дома выключен, ночной работает" || true
+              return 1 ;;
+            esac
+            min=$AWAY_MIN
+            [ "$started" = 0 ] || min=0
+            jq -e --argjson min "$min" '(.state | IN("home", "unknown", "unavailable") | not)
+              and now - (.last_changed[0:19] + "Z" | fromdate) >= $min' /tmp/person >/dev/null
+          }
+
+          logging_in() { [ -e "$LOGIN" ] && [ "$(cat "$LOGIN")" -gt "$(date +%s)" ]; }
+
+          # Holds the bot after a stop nobody here asked for, so a failed login is not
+          # repeated all night. A lost alert leaves no hold: the next tick sends it again.
+          stopped_itself() {
+            log=$(api GET 'NLog/File?count=20' | jq -r '.Result.Content[]') || log=
+            if echo "$log" | grep -qE "Farming finished|have anything to farm"; then
+              alert AsfFarmingFinished info "Steam: все карточки выпали, ASF остановлен" || return 0
+              echo "finished: no cards left" > "$HOLD"
+            else
+              alert AsfBotStopped warning "Steam: ASF остановился сам, фарм не закончен. Причина в логе пода asf; после исправления: asf resume, для нового входа asf login" || return 0
+              echo "stopped: see the asf container log" > "$HOLD"
+            fi
+          }
+
+          watch() {
+            # Before the first QR login there is no session to start with.
+            [ -e /state/init ] || { echo "waiting for the first asf login" > "$HOLD"; touch /state/init; }
+            while sleep 30; do
+              running=$(bot | jq -r .KeepRunning) || continue
+              if [ ! -e "$HOLD" ] && { at_night || away; }; then
+                if [ "$running" = true ]; then started=1
+                elif [ "$started" = 1 ]; then stopped_itself
+                elif api POST Bot/main/Start >/dev/null; then started=1; echo "$(date) started"
+                fi
+              else
+                started=0
+                if [ "$running" = true ] && ! logging_in; then
+                  api POST Bot/main/Stop >/dev/null && echo "$(date) stopped"
+                fi
+              fi
+            done
+          }
+
+          case "${1:-watch}" in
+            watch) watch ;;
+            pause)
+              echo paused > "$HOLD"
+              api POST Bot/main/Stop >/dev/null
+              echo "paused until asf resume" ;;
+            resume)
+              rm -f "$HOLD"
+              echo "resumed: farms 02:00-08:00 and while away" ;;
+            status)
+              if [ -e "$HOLD" ]; then echo "on hold: $(cat "$HOLD")"; else echo "active: farms 02:00-08:00 and while away"; fi
+              if away; then echo "away from home"; else echo "home, away under 15 min or no answer from Home Assistant"; fi
+              bot | jq -r '"running: \(.KeepRunning), logged in: \(.IsConnectedAndLoggedOn), farming: \(.CardsFarmer.NowFarming)",
+                "games left: \(.CardsFarmer.GamesToFarm | length), cards left: \([.CardsFarmer.GamesToFarm[].CardsRemaining] | add // 0) (0 while stopped)"' ;;
+            login)
+              echo $(($(date +%s) + 330)) > "$LOGIN"
+              # 8 = EUserInputType.QrCodeLogin
+              api POST Bot/main/Input '{"Type": 8, "Value": "Y"}' >/dev/null
+              api POST Bot/main/Start >/dev/null
+              echo "scan the QR code from the asf container log with the Steam app (5 minutes)"
+              i=0
+              while [ $i -lt 100 ]; do
+                sleep 3
+                if bot | jq -e .IsConnectedAndLoggedOn >/dev/null; then
+                  rm -f "$HOLD" "$LOGIN"
+                  echo "logged in, the session is saved: farms 02:00-08:00 and while away"
+                  exit 0
+                fi
+                i=$((i + 1))
+              done
+              rm -f "$LOGIN"
+              echo "login failed, see: kubectl -n asf logs deploy/asf -c asf" >&2
+              exit 1 ;;
+            *) echo "usage: asf pause|resume|status|login" >&2; exit 2 ;;
+          esac
+
+  workloads:
+    - name: asf
+      pod:
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          fsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault
+      containers:
+        - name: asf
+          image:
+            # 7.0.0.12. `stable` + digest: version tags do not tell pre-releases apart.
+            repository: ghcr.io/justarchinet/archisteamfarm
+            tag: "stable@sha256:5c0932c08a5ff6e1ef9d71579ba5f4ffab3f68b5940a2d00a0bc582a20aa4968"
+          # Not the image's script: outside headless mode it does not pass SIGTERM to ASF.
+          command: [dotnet, /asf/ArchiSteamFarm.dll, --no-restart]
+          env:
+            # The config files are read-only mounts.
+            - name: ASF_ARGS
+              value: --no-config-migrate
+          ports:
+            - name: http
+              containerPort: 1242
+          startupProbe:
+            httpGet:
+              path: /HealthCheck
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet:
+              path: /HealthCheck
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /HealthCheck
+              port: http
+            periodSeconds: 30
+          securityContext: &restricted
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+        # No port, no probe: if the loop dies, the container restarts.
+        - name: night-shift
+          image:
+            repository: alpine/k8s
+            tag: "1.38.0"
+          command: [asf]
+          env:
+            # Asia/Nicosia as a POSIX rule: works without tzdata in the image.
+            - name: TZ
+              value: EET-2EEST,M3.5.0/3,M10.5.0/4
+            - name: AM_URL
+              value: http://vmalertmanager-victoria-metrics-k8s-stack.victoria-metrics.svc:9093
+            - name: IPC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: asf-config
+                  key: IPC_PASSWORD
+            - name: HA_URL
+              value: http://10.11.12.160
+            - name: HA_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: asf-config
+                  key: HA_TOKEN
+          securityContext: *restricted
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      persistence:
+        config:
+          claim: asf-config
+          mountPath: /app/config
+          subPath: config
+          containers: [asf]
+        state:
+          claim: asf-config
+          mountPath: /state
+          subPath: state
+          containers: [night-shift]
+        asf-json:
+          secret:
+            secretName: asf-config
+          mountPath: /app/config/ASF.json
+          subPath: ASF.json
+          readOnly: true
+          containers: [asf]
+        main-json:
+          secret:
+            secretName: asf-config
+          mountPath: /app/config/main.json
+          subPath: main.json
+          readOnly: true
+          containers: [asf]
+        ipc:
+          configMap:
+            name: asf-ipc
+          mountPath: /app/config/IPC.config
+          subPath: IPC.config
+          readOnly: true
+          containers: [asf]
+        night-shift:
+          configMap:
+            name: asf-night-shift
+            defaultMode: 0755
+          mountPath: /usr/local/bin/asf
+          subPath: asf
+          readOnly: true
+          containers: [night-shift]

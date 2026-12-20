@@ -77,6 +77,16 @@
       "addLabels": ["automerge"]
     },
     {
+      "description": "ArchiSteamFarm pre-releases carry the same X.Y.Z.W tags as stable ones, only the `stable` tag separates them. Follow its digest: upstream supports the latest stable only, and an outdated build once got a user banned by Steam (ASF wiki, FAQ).",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["ghcr.io/justarchinet/archisteamfarm"],
+      "matchUpdateTypes": ["digest"],
+      "enabled": true,
+      "automerge": true,
+      "automergeType": "pr",
+      "addLabels": ["automerge"]
+    },
+    {
       "description": "The Forgejo Actions runner speaks the GHES artifact protocol up to v3. upload/download-artifact 3.2.x+ use the v4 protocol and fail with GHESNotSupportedError.",
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["actions/upload-artifact", "actions/download-artifact"],
