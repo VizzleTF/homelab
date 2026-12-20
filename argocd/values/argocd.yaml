@@ -269,6 +269,10 @@ homelab-common:
       vaultPath: argocd/oidc
       targetName: argocd-secret
       creationPolicy: Merge
+      # without a template ESO copies the ExternalSecret's labels and annotations
+      # (argocd tracking-id included) onto argocd-secret every refresh: app flaps OutOfSync
+      templateMetadata:
+        labels: {}
       data:
         - secretKey: oidc.argocd.clientSecret
           property: client_secret
@@ -278,6 +282,8 @@ homelab-common:
       vaultPath: argocd/webhook
       targetName: argocd-secret
       creationPolicy: Merge
+      templateMetadata:
+        labels: {}
       data:
         - secretKey: webhook.gogs.secret
           property: secret
