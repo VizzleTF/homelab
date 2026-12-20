@@ -1,4 +1,4 @@
-# ArchiSteamFarm: drops Steam trading cards on one account, 02:00-08:00 Cyprus time
+# ArchiSteamFarm: drops Steam trading cards on one account, at night, Cyprus time
 # and while person.ivan is away in Home Assistant.
 # ASF never starts the bot itself (Enabled: false); the night-shift sidecar does.
 # kubectl -n asf exec deploy/asf -c night-shift -- asf pause|resume|status
@@ -72,13 +72,15 @@ homelab-common:
       data:
         asf: |
           #!/bin/sh
-          # usage: asf pause | resume | status | login; no argument = the sidecar loop
+          # usage: asf pause | start | resume | status | login; no argument = the sidecar loop
           set -euo pipefail
           API=http://127.0.0.1:1242/Api
           HOLD=/state/hold     # why the bot must not start; absent = farm on schedule
           LOGIN=/state/login   # epoch until which `asf login` may run the bot by day
+          MANUAL=/state/manual # farm now, until the next night window takes over
           AWAY_MIN=900         # seconds away from home before a daytime start
           started=0
+          foreign=0
           ha_denied=0
 
           api() {   # method path [json]
@@ -94,7 +96,21 @@ homelab-common:
               | curl -sf -m 30 -H 'Content-Type: application/json' -d @- "$AM_URL/api/v2/alerts"
           }
 
-          at_night() { h=$(date +%H); [ "$h" -ge 2 ] && [ "$h" -lt 8 ]; }
+          # Start 01:30-02:30, end 07:00-08:00, in minutes of the day. The date picks both,
+          # so a pod restart keeps the window of the night.
+          night() {
+            n=$(date +%F | md5sum | tr -dc 0-9 | cut -c1-8)
+            n=${n#"${n%%[1-9]*}"}
+            from=$((90 + n % 61))
+            to=$((420 + n / 61 % 61))
+          }
+
+          at_night() {
+            night
+            h=$(date +%H) m=$(date +%M)
+            now=$((${h#0} * 60 + ${m#0}))
+            [ "$now" -ge "$from" ] && [ "$now" -lt "$to" ]
+          }
 
           # No answer, unknown or unavailable counts as home. Once the bot runs, moving
           # between zones (last_changed resets) does not stop it.
@@ -135,16 +151,21 @@ homelab-common:
             [ -e /state/init ] || { echo "waiting for the first asf login" > "$HOLD"; touch /state/init; }
             while sleep 30; do
               running=$(bot | jq -r .KeepRunning) || continue
-              if [ ! -e "$HOLD" ] && { at_night || away; }; then
+              if at_night; then rm -f "$MANUAL"; fi
+              if [ ! -e "$HOLD" ] && { at_night || [ -e "$MANUAL" ] || away; }; then
+                foreign=0
                 if [ "$running" = true ]; then started=1
                 elif [ "$started" = 1 ]; then stopped_itself
                 elif api POST Bot/main/Start >/dev/null; then started=1; echo "$(date) started"
                 fi
-              else
-                started=0
-                if [ "$running" = true ] && ! logging_in; then
-                  api POST Bot/main/Stop >/dev/null && echo "$(date) stopped"
-                fi
+              elif [ "$running" != true ]; then started=0 foreign=0
+              elif logging_in; then :
+              elif [ "$started" = 1 ]; then
+                if api POST Bot/main/Stop >/dev/null; then started=0; echo "$(date) stopped"; fi
+              # Started in the web UI. Two ticks: the first may race with pause or login.
+              elif [ "$foreign" = 1 ]; then
+                rm -f "$HOLD"; touch "$MANUAL"; echo "$(date) started by hand"
+              else foreign=1
               fi
             done
           }
@@ -153,13 +174,18 @@ homelab-common:
             watch) watch ;;
             pause)
               echo paused > "$HOLD"
+              rm -f "$MANUAL"
               api POST Bot/main/Stop >/dev/null
               echo "paused until asf resume" ;;
-            resume)
+            start|resume)
+              touch "$MANUAL"
               rm -f "$HOLD"
-              echo "resumed: farms 02:00-08:00 and while away" ;;
+              echo "starting within 30 seconds: farms until the end of the next night window, then on schedule" ;;
             status)
-              if [ -e "$HOLD" ]; then echo "on hold: $(cat "$HOLD")"; else echo "active: farms 02:00-08:00 and while away"; fi
+              if [ -e "$HOLD" ]; then echo "on hold: $(cat "$HOLD")"; else echo "active: farms at night and while away"; fi
+              night
+              printf 'window of %s: %02d:%02d-%02d:%02d\n' "$(date +%F)" $((from / 60)) $((from % 60)) $((to / 60)) $((to % 60))
+              if [ -e "$MANUAL" ]; then echo "started by hand: farms until the end of the next night window"; fi
               if away; then echo "away from home"; else echo "home, away under 15 min or no answer from Home Assistant"; fi
               bot | jq -r '"running: \(.KeepRunning), logged in: \(.IsConnectedAndLoggedOn), farming: \(.CardsFarmer.NowFarming)",
                 "games left: \(.CardsFarmer.GamesToFarm | length), cards left: \([.CardsFarmer.GamesToFarm[].CardsRemaining] | add // 0) (0 while stopped)"' ;;
@@ -173,8 +199,9 @@ homelab-common:
               while [ $i -lt 100 ]; do
                 sleep 3
                 if bot | jq -e .IsConnectedAndLoggedOn >/dev/null; then
+                  api POST Bot/main/Stop >/dev/null
                   rm -f "$HOLD" "$LOGIN"
-                  echo "logged in, the session is saved: farms 02:00-08:00 and while away"
+                  echo "logged in, the session is saved: farms at night and while away"
                   exit 0
                 fi
                 i=$((i + 1))
@@ -182,7 +209,7 @@ homelab-common:
               rm -f "$LOGIN"
               echo "login failed, see: kubectl -n asf logs deploy/asf -c asf" >&2
               exit 1 ;;
-            *) echo "usage: asf pause|resume|status|login" >&2; exit 2 ;;
+            *) echo "usage: asf pause|start|resume|status|login" >&2; exit 2 ;;
           esac
 
   workloads:
