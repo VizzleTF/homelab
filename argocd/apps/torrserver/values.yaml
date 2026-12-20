@@ -66,10 +66,12 @@ homelab-common:
             envFrom:
               - secretRef:
                   name: torrserver-nordvpn
+            # Rules of a killed gluetun stay in the pod netns; a leftover one of either
+            # family stops the next tunnel with "file exists".
             lifecycle:
               postStart:
                 exec:
-                  command: ["/bin/sh", "-c", "ip rule del table 51820 || true"]
+                  command: ["/bin/sh", "-c", "ip rule del table 51820; ip -6 rule del table 51820; true"]
             startupProbe:
               exec:
                 command: ["/gluetun-entrypoint", "healthcheck"]
@@ -88,7 +90,7 @@ homelab-common:
                 memory: 32Mi
               limits:
                 cpu: 300m
-                memory: 128Mi
+                memory: 512Mi           # OOMKilled at 128Mi when a torrent started
       containers:
         - name: torrserver
           # Tags are `MatriX.N[.M]`; renovate.json maps them to semver.
