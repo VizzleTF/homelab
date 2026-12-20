@@ -89,7 +89,7 @@ homelab-common:
           env:
             - name: LAMPAC_PORT
               value: "9118"
-          # Cold start takes ~130-150s.
+          # Cold start compiles every module: 50-60s at a 500m CPU limit.
           startupProbe:
             httpGet:
               path: /
@@ -115,7 +115,7 @@ homelab-common:
               cpu: 50m
               memory: 700Mi           # observed peak 645Mi
             limits:
-              cpu: 500m
+              cpu: 8
               memory: 2400Mi
       persistence:
         init-conf:
