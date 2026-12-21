@@ -79,6 +79,7 @@ homelab-common:
           LOGIN=/state/login   # epoch until which `asf login` may run the bot by day
           MANUAL=/state/manual # farm now, until the next night window takes over
           KEEP=/state/keep     # farm at any hour until asf pause
+          RETRY=/state/retry   # false finishes in a row, then epoch of the next start
           AWAY_MIN=900         # seconds away from home before a daytime start
           started=0
           foreign=0
@@ -132,13 +133,29 @@ homelab-common:
               and now - (.last_changed[0:19] + "Z" | fromdate) >= $min' /tmp/person >/dev/null
           }
 
+          retry_later() { [ -e "$RETRY" ] && [ "$(sed -n 2p "$RETRY")" -gt "$(date +%s)" ]; }
+
           logging_in() { [ -e "$LOGIN" ] && [ "$(cat "$LOGIN")" -gt "$(date +%s)" ]; }
 
           # Holds the bot after a stop nobody here asked for, so a failed login is not
           # repeated all night. A lost alert leaves no hold: the next tick sends it again.
+          # ASF also reports "finished" when it farms before Steam sent the licence list: every
+          # game is then unplayable for an hour. That one is retried after the hour, 3 times.
           stopped_itself() {
-            log=$(api GET 'NLog/File?count=20' | jq -r '.Result.Content[]') || log=
+            log=$(api GET 'NLog/File?count=300' | jq -r '.Result.Content[]') || log=
             if echo "$log" | grep -qE "Farming finished|have anything to farm"; then
+              if echo "$log" | grep -q "is temporarily disabled"; then
+                n=$(($(sed -n 1p "$RETRY" 2>/dev/null || echo 0) + 1))
+                if [ "$n" -le 3 ]; then
+                  printf '%s\n%s\n' "$n" $(($(date +%s) + 3900)) > "$RETRY"
+                  started=0
+                  echo "$(date) false finish $n: games unplayable, next start in 65 minutes"
+                  return 0
+                fi
+                alert AsfBotStopped warning "Steam: ASF 3 раза подряд не смог запустить ни одной игры, фарм на паузе. Причина в логе пода asf; после исправления: asf resume" || return 0
+                echo "stopped: no playable games, see the asf container log" > "$HOLD"
+                return 0
+              fi
               alert AsfFarmingFinished info "Steam: все карточки выпали, ASF остановлен" || return 0
               echo "finished: no cards left" > "$HOLD"
             else
@@ -151,12 +168,15 @@ homelab-common:
             # Before the first QR login there is no session to start with.
             [ -e /state/init ] || { echo "waiting for the first asf login" > "$HOLD"; touch /state/init; }
             while sleep 30; do
-              running=$(bot | jq -r .KeepRunning) || continue
+              b=$(bot) || continue
+              running=$(echo "$b" | jq -r .KeepRunning)
+              if echo "$b" | jq -e .CardsFarmer.NowFarming >/dev/null; then rm -f "$RETRY"; fi
               if at_night; then rm -f "$MANUAL"; fi
               if [ ! -e "$HOLD" ] && { [ -e "$KEEP" ] || at_night || [ -e "$MANUAL" ] || away; }; then
                 foreign=0
                 if [ "$running" = true ]; then started=1
                 elif [ "$started" = 1 ]; then stopped_itself
+                elif retry_later; then :
                 elif api POST Bot/main/Start >/dev/null; then started=1; echo "$(date) started"
                 fi
               elif [ "$running" != true ]; then started=0 foreign=0
@@ -175,21 +195,22 @@ homelab-common:
             watch) watch ;;
             pause)
               echo paused > "$HOLD"
-              rm -f "$MANUAL" "$KEEP"
+              rm -f "$MANUAL" "$KEEP" "$RETRY"
               api POST Bot/main/Stop >/dev/null
               echo "paused until asf resume" ;;
             start|resume)
               touch "$MANUAL"
-              rm -f "$HOLD"
+              rm -f "$HOLD" "$RETRY"
               echo "starting within 30 seconds: farms until the end of the next night window, then on schedule" ;;
             keep)
               touch "$KEEP"
-              rm -f "$HOLD"
+              rm -f "$HOLD" "$RETRY"
               echo "starting within 30 seconds: farms at any hour until asf pause" ;;
             status)
               if [ -e "$HOLD" ]; then echo "on hold: $(cat "$HOLD")"; else echo "active: farms at night and while away"; fi
               night
               printf 'window of %s: %02d:%02d-%02d:%02d\n' "$(date +%F)" $((from / 60)) $((from % 60)) $((to / 60)) $((to % 60))
+              if retry_later; then echo "ASF found no playable game, next start at $(date -d "@$(sed -n 2p "$RETRY")" +%H:%M)"; fi
               if [ -e "$KEEP" ]; then echo "kept running: farms at any hour until asf pause"; fi
               if [ -e "$MANUAL" ]; then echo "started by hand: farms until the end of the next night window"; fi
               if away; then echo "away from home"; else echo "home, away under 15 min or no answer from Home Assistant"; fi
