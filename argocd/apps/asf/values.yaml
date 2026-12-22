@@ -140,16 +140,18 @@ homelab-common:
           # Holds the bot after a stop nobody here asked for, so a failed login is not
           # repeated all night. A lost alert leaves no hold: the next tick sends it again.
           # ASF also reports "finished" when it farms before Steam sent the licence list: every
-          # game is then unplayable for an hour. That one is retried after the hour, 3 times.
+          # game is then unplayable for an hour, and only a new ASF process forgets that. So the
+          # sidecar exits ASF (the pod restarts the container) and starts again, 3 times.
           stopped_itself() {
             log=$(api GET 'NLog/File?count=300' | jq -r '.Result.Content[]') || log=
             if echo "$log" | grep -qE "Farming finished|have anything to farm"; then
               if echo "$log" | grep -q "is temporarily disabled"; then
                 n=$(($(sed -n 1p "$RETRY" 2>/dev/null || echo 0) + 1))
                 if [ "$n" -le 3 ]; then
-                  printf '%s\n%s\n' "$n" $(($(date +%s) + 3900)) > "$RETRY"
+                  printf '%s\n%s\n' "$n" $(($(date +%s) + 90)) > "$RETRY"
+                  api POST ASF/Exit >/dev/null || :
                   started=0
-                  echo "$(date) false finish $n: games unplayable, next start in 65 minutes"
+                  echo "$(date) false finish $n: games unplayable, ASF restarted, next start in 90 seconds"
                   return 0
                 fi
                 alert AsfBotStopped warning "Steam: ASF 3 раза подряд не смог запустить ни одной игры, фарм на паузе. Причина в логе пода asf; после исправления: asf resume" || return 0
