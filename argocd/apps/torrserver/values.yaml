@@ -100,7 +100,7 @@ homelab-common:
           # Tags are `MatriX.N[.M]`; renovate.json maps them to semver.
           image:
             repository: ghcr.io/yourok/torrserver
-            tag: MatriX.152
+            tag: MatriX.153
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
