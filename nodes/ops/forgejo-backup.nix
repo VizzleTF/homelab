@@ -1,7 +1,7 @@
 # Forgejo dump (db, repos, lfs, package metadata) -> restic in Garage and OVH;
 # plus a push mirror to NAS Gitea. Package blobs are in Garage, not the dump.
 # Recovery runbook: obsidian/113 Backups/Forgejo Recovery.md
-{ pkgs, ... }:
+{ config, lib, pkgs, ... }:
 
 {
   services.forgejo.dump = {
@@ -9,6 +9,10 @@
     type = "tar.zst";
     interval = "01:30";
   };
+
+  # the module has no option for extra flags; package blobs would add ~4.7 GB a day
+  systemd.services.forgejo-dump.serviceConfig.ExecStart =
+    lib.mkForce "${lib.getExe config.services.forgejo.package} dump --type tar.zst --skip-package-data";
 
   systemd.services.forgejo-dump-offsite = {
     description = "Ship the latest Forgejo dump to Garage and OVH";
@@ -67,7 +71,8 @@
 
         restic snapshots >/dev/null 2>&1 || restic init || return 1
         restic backup --tag forgejo-ops "$dump" || return 1
-        restic forget --tag forgejo-ops --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune || return 1
+        # the default grouping includes the path, and every dump has a new name
+        restic forget --tag forgejo-ops --group-by host,tags --keep-daily 7 --keep-weekly 4 --keep-monthly 6 --prune || return 1
         OK[$1]=1
         TS[$1]=$(date +%s)
       }
