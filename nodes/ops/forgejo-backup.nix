@@ -1,5 +1,6 @@
 # Forgejo dump (db, repos, lfs, package metadata) -> restic in Garage and OVH;
-# plus a push mirror to NAS Gitea. Package blobs are in Garage, not the dump.
+# plus a push mirror to NAS Gitea. Package blobs are in the NAS bucket forgejo-packages,
+# not in the dump: forgejo-packages-offsite mirrors that bucket to OVH.
 # Recovery runbook: obsidian/113 Backups/Forgejo Recovery.md
 { config, lib, pkgs, ... }:
 
@@ -97,6 +98,65 @@
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnCalendar = "02:15";
+      Persistent = true;
+      RandomizedDelaySec = "5m";
+    };
+  };
+
+  systemd.services.forgejo-packages-offsite = {
+    description = "Mirror the Forgejo package bucket from the NAS to OVH";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "root";
+      # OVH key and rclone crypt passwords
+      EnvironmentFile = "/var/lib/secrets/etcd-snapshot.env";
+    };
+    environment = {
+      RCLONE_CONFIG_PACKAGES_TYPE = "s3";
+      RCLONE_CONFIG_PACKAGES_PROVIDER = "Other";
+      RCLONE_CONFIG_PACKAGES_ENDPOINT = "https://s3.example.com";
+      RCLONE_CONFIG_PACKAGES_REGION = "garage";
+      RCLONE_CONFIG_PACKAGES_FORCE_PATH_STYLE = "true";
+      # Same remote as etcd-snapshot.nix
+      RCLONE_CONFIG_OVHCRYPT_TYPE = "crypt";
+      RCLONE_CONFIG_OVHCRYPT_REMOTE = "ovh:offsite-homelab/crypt";
+      RCLONE_CONFIG_OVHCRYPT_FILENAME_ENCRYPTION = "off";
+      RCLONE_CONFIG_OVHCRYPT_DIRECTORY_NAME_ENCRYPTION = "false";
+    };
+    path = [
+      pkgs.rclone
+      pkgs.coreutils
+      pkgs.gnused
+    ];
+    script = ''
+      set -euo pipefail
+
+      prom=/var/lib/node-exporter/textfile/forgejo-packages-offsite.prom
+      ok=0
+      ts=$(sed -n 's/^homelab_ops_backup_timestamp{.*} //p' "$prom" 2>/dev/null || true)
+      write_prom() {
+        l='{backup="forgejo-packages-offsite",target="ovh"}'
+        printf 'homelab_ops_backup_success%s %s\nhomelab_ops_backup_timestamp%s %s\n' \
+          "$l" "$ok" "$l" "''${ts:-0}" > "$prom.tmp" && mv "$prom.tmp" "$prom"
+      }
+      trap write_prom EXIT
+
+      RCLONE_CONFIG_PACKAGES_ACCESS_KEY_ID=$(cat /var/lib/secrets/forgejo/MINIO_ACCESS_KEY_ID)
+      RCLONE_CONFIG_PACKAGES_SECRET_ACCESS_KEY=$(cat /var/lib/secrets/forgejo/MINIO_SECRET_ACCESS_KEY)
+      export RCLONE_CONFIG_PACKAGES_ACCESS_KEY_ID RCLONE_CONFIG_PACKAGES_SECRET_ACCESS_KEY
+
+      # max-delete: a bucket recreated empty must not wipe the only other copy
+      rclone sync --fast-list --max-delete 200 packages:forgejo-packages ovhcrypt:forgejo-packages
+      ok=1
+      ts=$(date +%s)
+    '';
+  };
+
+  systemd.timers.forgejo-packages-offsite = {
+    description = "Daily off-site mirror of the Forgejo package bucket";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "03:00";
       Persistent = true;
       RandomizedDelaySec = "5m";
     };

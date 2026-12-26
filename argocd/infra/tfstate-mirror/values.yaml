@@ -2,7 +2,7 @@ homelab-common:
   # No VMServiceScrape reads its metrics, so victoria-metrics gets no allow.
   networkPolicy:
     enabled: true
-    # NAS (s3.example.com): tfstate bucket.
+    # NAS (s3.example.com): tfstate and sync database barman buckets.
     lanEgress: [10.11.12.237/32]
 
   externalSecrets:
@@ -13,6 +13,18 @@ homelab-common:
           property: ACCESS_KEY_ID
         - secretKey: garage_tfstate_sk
           vaultPath: tfstate-mirror/s3-terraform-state
+          property: ACCESS_SECRET_KEY
+        - secretKey: alerse_ak
+          vaultPath: alerse-sync/s3-alerse-sync-backups
+          property: ACCESS_KEY_ID
+        - secretKey: alerse_sk
+          vaultPath: alerse-sync/s3-alerse-sync-backups
+          property: ACCESS_SECRET_KEY
+        - secretKey: kauri_ak
+          vaultPath: kauri-sync/s3-kauri-sync-backups
+          property: ACCESS_KEY_ID
+        - secretKey: kauri_sk
+          vaultPath: kauri-sync/s3-kauri-sync-backups
           property: ACCESS_SECRET_KEY
         - secretKey: ovh_ak
           vaultPath: shared/s3-ovh
@@ -36,6 +48,20 @@ homelab-common:
         RCLONE_CONFIG_GARAGE_TFSTATE_NO_CHECK_BUCKET: "true"
         RCLONE_CONFIG_GARAGE_TFSTATE_ACCESS_KEY_ID: "{{ .garage_tfstate_ak }}"
         RCLONE_CONFIG_GARAGE_TFSTATE_SECRET_ACCESS_KEY: "{{ .garage_tfstate_sk }}"
+        RCLONE_CONFIG_ALERSE_TYPE: "s3"
+        RCLONE_CONFIG_ALERSE_PROVIDER: "Other"
+        RCLONE_CONFIG_ALERSE_ENDPOINT: "https://s3.example.com"
+        RCLONE_CONFIG_ALERSE_REGION: "garage"
+        RCLONE_CONFIG_ALERSE_FORCE_PATH_STYLE: "true"
+        RCLONE_CONFIG_ALERSE_ACCESS_KEY_ID: "{{ .alerse_ak }}"
+        RCLONE_CONFIG_ALERSE_SECRET_ACCESS_KEY: "{{ .alerse_sk }}"
+        RCLONE_CONFIG_KAURI_TYPE: "s3"
+        RCLONE_CONFIG_KAURI_PROVIDER: "Other"
+        RCLONE_CONFIG_KAURI_ENDPOINT: "https://s3.example.com"
+        RCLONE_CONFIG_KAURI_REGION: "garage"
+        RCLONE_CONFIG_KAURI_FORCE_PATH_STYLE: "true"
+        RCLONE_CONFIG_KAURI_ACCESS_KEY_ID: "{{ .kauri_ak }}"
+        RCLONE_CONFIG_KAURI_SECRET_ACCESS_KEY: "{{ .kauri_sk }}"
         RCLONE_CONFIG_OVH_TYPE: "s3"
         RCLONE_CONFIG_OVH_PROVIDER: "Other"
         RCLONE_CONFIG_OVH_ENDPOINT: "https://s3.de.io.cloud.ovh.net"
@@ -79,6 +105,41 @@ homelab-common:
                 --stats-one-line \
                 garage_tfstate:terraform-state ovhcrypt:terraform-state/
               echo "[$(date -u)] copy complete"
+          envFrom:
+            - secretRef:
+                name: tfstate-mirror-rclone-env
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+
+    # sync, not copy: barman drops WAL past its 7 days and OVH must not keep it forever.
+    # Restore: copy the prefix back to an S3 bucket first, CNPG cannot read rclone crypt.
+    - name: sync-barman-mirror
+      type: cronjob
+      schedule: "0 7 * * *"                       # after the base backups at 05:45 and 05:55 UTC
+      job:
+        activeDeadlineSeconds: 1800
+      containers:
+        - name: rclone
+          image:
+            repository: rclone/rclone
+            tag: "1.76.1"
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              # max-delete: a bucket recreated empty must not wipe the only other copy
+              rc=0
+              for n in alerse kauri; do
+                echo "[$(date -u)] $n-sync-backups -> ovhcrypt"
+                rclone sync --fast-list --max-delete 1000 --stats=1m --stats-one-line \
+                  "$n:$n-sync-backups" "ovhcrypt:barman/$n-sync-backups" || rc=1
+              done
+              exit $rc
           envFrom:
             - secretRef:
                 name: tfstate-mirror-rclone-env

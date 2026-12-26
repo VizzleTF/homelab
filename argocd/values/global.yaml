@@ -21,6 +21,8 @@ global:
         vps-backup: [shared/s3-restic-vps, shared/restic-vps-garage, shared/restic-vps-ovh]
         s3-ovh: [shared/s3-ovh]
         cnpg-backup: [shared/s3-cnpg-backup]
+        # Barman buckets of the sync databases, mirrored to OVH by tfstate-mirror.
+        sync-barman: [alerse-sync/s3-alerse-sync-backups, kauri-sync/s3-kauri-sync-backups]
         db-roles: [authentik/authentik, atuin/atuin]
         valkey: [valkey/valkey]
         telegram: [shared/telegram]
@@ -56,7 +58,7 @@ global:
         renovate: [telegram]
         robusta: [telegram]
         rsstt: [backup]
-        tfstate-mirror: [s3-ovh, ovh-crypt]
+        tfstate-mirror: [s3-ovh, ovh-crypt, sync-barman]
         trek: [backup]
         vaultwarden: [backup]
         victoria-metrics: [telegram, gatus-heartbeat]
