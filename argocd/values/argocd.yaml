@@ -292,6 +292,9 @@ homelab-common:
     # vmalert; dropping it needs a manual prune (app has prune: false).
     - name: argocd-notifications-secret
       vaultPath: shared/telegram
+      # the chart renders this Secret too, see argocd-oidc-secret above
+      templateMetadata:
+        labels: {}
       data:
         - secretKey: telegram-token
           property: bot_token
