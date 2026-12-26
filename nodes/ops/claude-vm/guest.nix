@@ -107,7 +107,9 @@ in
   ];
 
   environment.systemPackages = with pkgs; [
+    age
     baoAdmin
+    chezmoi
     claude-code
     gh
     git
