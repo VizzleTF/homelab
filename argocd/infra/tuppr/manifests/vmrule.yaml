@@ -30,13 +30,14 @@ spec:
           annotations:
             summary: "Апгрейд Talos/Kubernetes идёт больше 3 часов"
 
-        # Нода не обновилась, tuppr остановил прогон. kubectl describe talosupgrade cluster
+        # Нода не обновилась или упал job апгрейда Kubernetes, tuppr остановил прогон.
+        # kubectl describe talosupgrade cluster; kubectl describe kubernetesupgrade kubernetes
         - alert: TupprUpgradeFailed
-          expr: max by (name) (tuppr_talos_upgrade_nodes_failed) > 0 or max by (name) (tuppr_talos_upgrade_phase{phase="Failed"}) == 1
+          expr: max by (name) (tuppr_talos_upgrade_nodes_failed) > 0 or max by (name) ({__name__=~"tuppr_(talos|kubernetes)_upgrade_phase",phase="Failed"}) == 1
           labels:
             severity: critical
           annotations:
-            summary: "Апгрейд Talos упал"
+            summary: "Апгрейд Talos или Kubernetes упал: {{ $labels.name }}"
 
         # Не уведомление: источник inhibit_rules в victoria-metrics-k8s-stack/values.yaml, глушит
         # алерты нод, etcd, Longhorn и подов, пока идёт апгрейд и 30 минут после. Через 4 часа
