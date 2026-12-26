@@ -23,6 +23,8 @@
           self.nixosConfigurations.ops.config.users.users.root.openssh.authorizedKeys.keys;
         modules = [
           ./claude-vm/guest.nix
+          # virtio drivers in the initrd
+          "${nixpkgs}/nixos/modules/profiles/qemu-guest.nix"
           # the disk layout of the image, kept for later nixos-rebuild runs
           "${nixpkgs}/nixos/modules/virtualisation/disk-image.nix"
           {

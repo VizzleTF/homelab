@@ -7,6 +7,7 @@
   time.timeZone = "Asia/Nicosia";
   zramSwap.enable = true;
   services.qemuGuest.enable = true;
+  boot.kernelParams = [ "console=ttyS0" ];
 
   services.openssh = {
     enable = true;
