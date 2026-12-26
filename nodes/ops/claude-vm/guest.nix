@@ -2,6 +2,12 @@
 # Update: nixos-rebuild switch --flake .#claude --target-host root@claude
 { lib, pkgs, ownerKeys, ... }:
 
+let
+  # writes go through a separate command, plain `bao` stays read-only
+  baoAdmin = pkgs.writeShellScriptBin "bao-admin" ''
+    BAO_TOKEN=$(<"$HOME/.vault-token-admin") exec ${lib.getExe pkgs.openbao} "$@"
+  '';
+in
 {
   networking.hostName = "claude";
   time.timeZone = "Asia/Nicosia";
@@ -48,6 +54,7 @@
           ip daddr 10.11.12.1 meta l4proto { tcp, udp } th dport 53 accept
           ip daddr { 10.11.11.153, 10.11.10.138, 10.11.10.139 } tcp dport 443 accept
           ip daddr 10.11.11.100 tcp dport 6443 accept
+          ip daddr { 10.11.11.101-10.11.11.103, 10.11.11.111 } tcp dport 50000 accept comment "Talos API"
           ip daddr { 10.11.11.153, 10.11.12.1 } tcp dport 22 accept comment "ops, router"
           ip daddr 10.11.12.237 tcp dport { 22, 443 } accept comment "NAS"
           ip daddr 10.11.12.160 tcp dport 80 accept comment "Home Assistant"
@@ -64,20 +71,43 @@
     BAO_PATH = "homelab/claude-vm/forgejo"; # scripts/forgejo-pr.sh
   };
 
-  # the periodic token (openbao-policy.hcl) dies after 32 days without a renewal
+  # the periodic tokens (openbao-policy*.hcl) die after 32 days without a renewal
   systemd.services.openbao-token-renew = {
     startAt = "weekly";
     environment.BAO_ADDR = "https://openbao.example.com";
     serviceConfig = {
       Type = "oneshot";
       User = "claude";
-      ExecStart = "${lib.getExe pkgs.openbao} token renew -format=table";
+      ExecStart = [
+        "${lib.getExe pkgs.openbao} token renew -format=table"
+        "${lib.getExe baoAdmin} token renew -format=table"
+      ];
       StandardOutput = "null";
     };
   };
   systemd.timers.openbao-token-renew.timerConfig.Persistent = true;
 
+  # Obsidian vault without Obsidian. The version must match the plugin on the other devices.
+  # settings.json (CouchDB login, E2E passphrase) is written by hand; without it nothing starts.
+  virtualisation.oci-containers.containers.livesync = {
+    image = "ghcr.io/vrtmrz/livesync-cli:0.25.79-cli@sha256:1ad0263504908f7227436aa0793db5c2298663332c56616bfd7c2eda69ad65a5";
+    user = "1000:100";
+    volumes = [
+      "/var/lib/livesync:/data"
+      "/home/claude/obsidian:/vault"
+    ];
+    cmd = [ "--settings" "/data/settings.json" "--vault" "/vault" "daemon" ];
+    extraOptions = [ "--network=host" ];
+  };
+  # `ready` is created after the first pull was compared with another device
+  systemd.services.podman-livesync.unitConfig.ConditionPathExists = "/var/lib/livesync/ready";
+  systemd.tmpfiles.rules = [
+    "d /var/lib/livesync 0700 claude users -"
+    "d /home/claude/obsidian 0700 claude users -"
+  ];
+
   environment.systemPackages = with pkgs; [
+    baoAdmin
     claude-code
     gh
     git
@@ -88,6 +118,7 @@
     openbao
     python3
     ripgrep
+    talosctl
     yq-go
   ];
 

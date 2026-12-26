@@ -1,4 +1,5 @@
-# Read-only cluster access of the Claude VM (nodes/ops/claude-vm): `view` has no Secrets.
+# Cluster access of the Claude VM (nodes/ops/claude-vm). claude-vm is the default context:
+# read-only, `view` has no Secrets. claude-vm-admin is the separate context homelab-admin.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -47,4 +48,23 @@ roleRef:
 subjects:
   - kind: ServiceAccount
     name: claude-vm
+    namespace: claude-vm
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: claude-vm-admin
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: claude-vm-admin
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: claude-vm-admin
     namespace: claude-vm
