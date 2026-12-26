@@ -19,6 +19,8 @@
     {
       nixosConfigurations.claude = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
+        specialArgs.ownerKeys =
+          self.nixosConfigurations.ops.config.users.users.root.openssh.authorizedKeys.keys;
         modules = [
           ./claude-vm/guest.nix
           # the disk layout of the image, kept for later nixos-rebuild runs

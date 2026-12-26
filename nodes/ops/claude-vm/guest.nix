@@ -1,6 +1,6 @@
 # Guest of nodes/ops/claude-vm/host.nix: runs the Claude Code Remote Control server.
 # Update: nixos-rebuild switch --flake .#claude --target-host root@claude
-{ lib, pkgs, ... }:
+{ lib, pkgs, ownerKeys, ... }:
 
 {
   networking.hostName = "claude";
@@ -23,7 +23,51 @@
   nixpkgs.config.allowUnfreePredicate = p: lib.getName p == "claude-code";
 
   # no wheel: sessions run commands as this user
-  users.users.claude.isNormalUser = true;
+  users.users = {
+    root.openssh.authorizedKeys.keys = ownerKeys;
+    claude = {
+      isNormalUser = true;
+      uid = 1000;
+      openssh.authorizedKeys.keys = ownerKeys;
+    };
+  };
+
+  # sessions reach the internet, DNS, Forgejo, the gateways and the Kubernetes API,
+  # not the router, iot, NAS or SSH anywhere at home
+  networking.nftables = {
+    enable = true;
+    tables.sessions = {
+      family = "inet";
+      content = ''
+        chain output {
+          type filter hook output priority filter; policy accept;
+          meta skuid != 1000 accept
+          oifname "lo" accept
+          ct state established,related accept
+          ip daddr 10.11.12.1 meta l4proto { tcp, udp } th dport 53 accept
+          ip daddr { 10.11.11.153, 10.11.10.138, 10.11.10.139 } tcp dport 443 accept
+          ip daddr 10.11.11.100 tcp dport 6443 accept
+          ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } reject
+          meta nfproto ipv6 reject
+        }
+      '';
+    };
+  };
+
+  environment.variables.BAO_ADDR = "https://openbao.example.com";
+
+  # the periodic token (openbao-policy.hcl) dies after 32 days without a renewal
+  systemd.services.openbao-token-renew = {
+    startAt = "weekly";
+    environment.BAO_ADDR = "https://openbao.example.com";
+    serviceConfig = {
+      Type = "oneshot";
+      User = "claude";
+      ExecStart = "${lib.getExe pkgs.openbao} token renew -format=table";
+      StandardOutput = "null";
+    };
+  };
+  systemd.timers.openbao-token-renew.timerConfig.Persistent = true;
 
   environment.systemPackages = with pkgs; [
     claude-code
@@ -56,6 +100,7 @@
       "/run/current-system/sw"
     ];
     environment = {
+      BAO_ADDR = "https://openbao.example.com";
       DISABLE_AUTOUPDATER = "1";
       KUBECONFIG = "/home/claude/.kube/config";
     };
