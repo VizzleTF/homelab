@@ -10,10 +10,29 @@
   };
 
   outputs =
-    { nixpkgs, disko, ... }:
     {
+      self,
+      nixpkgs,
+      disko,
+      ...
+    }:
+    {
+      nixosConfigurations.claude = nixpkgs.lib.nixosSystem {
+        system = "x86_64-linux";
+        modules = [
+          ./claude-vm/guest.nix
+          # the disk layout of the image, kept for later nixos-rebuild runs
+          "${nixpkgs}/nixos/modules/virtualisation/disk-image.nix"
+          {
+            image.format = "qcow2";
+            image.efiSupport = true;
+          }
+        ];
+      };
+
       nixosConfigurations.ops = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
+        specialArgs.claudeImage = self.nixosConfigurations.claude.config.system.build.image;
         modules = [
           disko.nixosModules.disko
           ./disko.nix
@@ -27,6 +46,7 @@
           ./runner.nix
           ./home-assistant.nix
           ./ha-backup.nix
+          ./claude-vm/host.nix
         ];
       };
     };

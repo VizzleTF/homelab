@@ -13,6 +13,7 @@ spec:
   destinations:
     - namespace: '*'
       server: https://kubernetes.default.svc
+    - {namespace: '!claude-vm', server: '*'}
     - {namespace: '!default', server: '*'}
     - {namespace: '!kube-*', server: '*'}
     - {namespace: '!argocd', server: '*'}
