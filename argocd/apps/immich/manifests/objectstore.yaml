@@ -23,8 +23,6 @@ spec:
         key: ACCESS_SECRET_KEY
     data:
       compression: gzip
-      encryption: AES256
       jobs: 2
     wal:
       compression: gzip
-      encryption: AES256
