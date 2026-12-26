@@ -3,20 +3,21 @@ machine:
 %{ for ip in cp_node_ips ~}
     - ${ip}
 %{ endfor ~}
-cluster:
-  etcd:
-    # 2381: plain-HTTP metrics for VictoriaMetrics (kubeEtcd), servers VLAN only.
-    # No etcd auto-compaction: kube-apiserver compacts every 5 min. Talos does not
-    # defrag: `talosctl etcd defrag` by hand, leader last, when dbSize vs dbSizeInUse >40%.
-    # heartbeat/election 250 ms/2.5 s: SSD fsync spikes past 1 s cause false
-    # elections; must match on all members. batch 1s: cuts bbolt page rewrites
-    # (lease renewals); durability stays with the per-request WAL fsync.
-    extraArgs:
-      listen-metrics-urls: http://0.0.0.0:2381
-      quota-backend-bytes: "8589934592"
-      heartbeat-interval: "250"
-      election-timeout: "2500"
-      backend-batch-interval: 1s
+---
+apiVersion: v1alpha1
+kind: EtcdMemberConfig
+# 2381: plain-HTTP metrics for VictoriaMetrics (kubeEtcd), servers VLAN only.
+# No etcd auto-compaction: kube-apiserver compacts every 5 min. Talos does not
+# defrag: `talosctl etcd defrag` by hand, leader last, when dbSize vs dbSizeInUse >40%.
+# heartbeat/election 250 ms/2.5 s: SSD fsync spikes past 1 s cause false
+# elections; must match on all members. batch 1s: cuts bbolt page rewrites
+# (lease renewals); durability stays with the per-request WAL fsync.
+extraArgs:
+  listen-metrics-urls: http://0.0.0.0:2381
+  quota-backend-bytes: "8589934592"
+  heartbeat-interval: "250"
+  election-timeout: "2500"
+  backend-batch-interval: 1s
 ---
 # tuppr drives upgrades via the Talos API; without this TalosUpgrade CRs fail
 # with auth errors.
