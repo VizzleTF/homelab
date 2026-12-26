@@ -20,7 +20,7 @@
       nixosConfigurations.claude = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         specialArgs.ownerKeys =
-          self.nixosConfigurations.ops.config.users.users.root.openssh.authorizedKeys.keys;
+          self.nixosConfigurations.ops.config.users.users.ivan.openssh.authorizedKeys.keys;
         modules = [
           ./claude-vm/guest.nix
           # virtio drivers in the initrd

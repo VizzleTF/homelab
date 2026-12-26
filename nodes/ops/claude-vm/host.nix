@@ -49,6 +49,11 @@ let
   '';
 in
 {
+  # sessions deploy this node; delete the key to revoke
+  users.users.root.openssh.authorizedKeys.keys = [
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIHJoTUKP4MV/cByVRkD7b5fk+61S8wHPFD3+QXZsdgJ claude-vm"
+  ];
+
   systemd.services.claude-vm = {
     description = "Define and start the Claude Code VM";
     after = [

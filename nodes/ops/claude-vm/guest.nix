@@ -33,8 +33,8 @@
     };
   };
 
-  # sessions reach the internet, DNS, Forgejo, the gateways and the Kubernetes API,
-  # not the router, iot, NAS or SSH anywhere at home
+  # sessions reach the internet, DNS, Forgejo, the gateways, the Kubernetes API and the
+  # hosts they operate; the rest of the private ranges, work networks included, is closed
   networking.nftables = {
     enable = true;
     tables.sessions = {
@@ -48,6 +48,10 @@
           ip daddr 10.11.12.1 meta l4proto { tcp, udp } th dport 53 accept
           ip daddr { 10.11.11.153, 10.11.10.138, 10.11.10.139 } tcp dport 443 accept
           ip daddr 10.11.11.100 tcp dport 6443 accept
+          ip daddr { 10.11.11.153, 10.11.12.1 } tcp dport 22 accept comment "ops, router"
+          ip daddr 10.11.12.237 tcp dport { 22, 443 } accept comment "NAS"
+          ip daddr 10.11.12.160 tcp dport 80 accept comment "Home Assistant"
+          ip daddr 10.11.13.118 tcp dport 2222 accept comment "Yandex Station"
           ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } reject
           meta nfproto ipv6 reject
         }
@@ -55,7 +59,10 @@
     };
   };
 
-  environment.variables.BAO_ADDR = "https://openbao.example.com";
+  environment.variables = {
+    BAO_ADDR = "https://openbao.example.com";
+    BAO_PATH = "homelab/claude-vm/forgejo"; # scripts/forgejo-pr.sh
+  };
 
   # the periodic token (openbao-policy.hcl) dies after 32 days without a renewal
   systemd.services.openbao-token-renew = {
@@ -102,6 +109,7 @@
     ];
     environment = {
       BAO_ADDR = "https://openbao.example.com";
+      BAO_PATH = "homelab/claude-vm/forgejo";
       DISABLE_AUTOUPDATER = "1";
       KUBECONFIG = "/home/claude/.kube/config";
     };
