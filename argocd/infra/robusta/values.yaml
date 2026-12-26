@@ -57,7 +57,8 @@ sinksConfig:
       name: telegram_alerts
       bot_token: "{{ env.TG_BOT_TOKEN }}"
       chat_id: 0000000000
-      send_files: true
+      # true sends every enrichment table and log as a separate .txt message
+      send_files: false
       # DEBUG = k8s warning events; VM alerts arrive as INFO/LOW/HIGH.
       scope:
         exclude:

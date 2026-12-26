@@ -537,8 +537,13 @@ homelab-common:
               - source_matchers:
                   - alertname="KubeNodeUnreachable"
                 target_matchers:
-                  - alertname=~"KubeNodeNotReady|KubeNodeReadinessFlapping|KubeletDown|KubePodNotReady|KubeContainerWaiting|KubePodCrashLooping|KubeDeploymentReplicasMismatch|KubeStatefulSetReplicasMismatch|TargetDown|NodeMemoryHighUtilization"
+                  - alertname=~"KubeNodeNotReady|KubeNodeReadinessFlapping|KubeletInstanceUnreachable|NodeMemoryHighUtilization"
                 equal: ['node']
+              # These carry no node label, so they are muted cluster-wide while a node is down
+              - source_matchers:
+                  - alertname="KubeNodeUnreachable"
+                target_matchers:
+                  - alertname=~"KubeletDown|KubePodNotReady|KubeContainerWaiting|KubePodCrashLooping|KubeDeploymentReplicasMismatch|KubeStatefulSetReplicasMismatch|KubeDaemonSetRolloutStuck|TargetDown|VectorDown"
 
               # apiserver down -> cascade to its clients
               - source_matchers:
