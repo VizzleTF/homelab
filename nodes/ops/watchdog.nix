@@ -75,6 +75,15 @@
           alerts = [ { type = "custom"; description = "Forgejo on the ops node is down"; } ];
         }
         {
+          name = "home assistant";
+          group = "home";
+          # The VM on this node over LAN; ha.example.com is watched by the outside Gatus.
+          url = "http://10.11.12.160/manifest.json";
+          interval = "2m";
+          conditions = [ "[STATUS] == 200" ];
+          alerts = [ { type = "custom"; description = "Home Assistant VM on the ops node does not answer: virsh domstate haos"; } ];
+        }
+        {
           name = "garage s3";
           group = "storage";
           # Node and cluster backups land here.

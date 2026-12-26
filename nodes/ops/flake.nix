@@ -27,6 +27,7 @@
           ./runner.nix
           ./wazuh.nix
           ./home-assistant.nix
+          ./ha-backup.nix
         ];
       };
     };
