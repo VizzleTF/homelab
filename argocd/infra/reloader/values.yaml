@@ -1,7 +1,6 @@
 # Opt-in via workload annotation (homelab-common `workloads` add it; upstream charts set it).
 # Not annotatable — restart by hand after secret rotation: couchdb (obsidian-livesync),
-# trek, robusta-runner, wazuh-manager-master/worker StatefulSets, external-dns-openwrt,
-# snmp-exporter.
+# trek, robusta-runner, wazuh-manager-master/worker StatefulSets, external-dns-openwrt.
 
 reloader:
   # Without both, Secret changes made while reloader was down or before it

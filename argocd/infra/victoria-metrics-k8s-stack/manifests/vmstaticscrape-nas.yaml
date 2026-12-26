@@ -1,0 +1,17 @@
+# TrueNAS: node_exporter, custom app `node-exporter` installed by hand (obsidian 116 Plans/Переезд memini на TrueNAS).
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMStaticScrape
+metadata:
+  name: truenas
+  namespace: victoria-metrics
+spec:
+  jobName: nas
+  targetEndpoints:
+    - targets:
+        - 10.11.12.237:9100
+      scheme: http
+      path: /metrics
+      interval: 60s
+      labels:
+        job: nas
+        instance: nas

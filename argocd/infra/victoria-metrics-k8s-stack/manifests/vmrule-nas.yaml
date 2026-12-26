@@ -1,0 +1,49 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: truenas
+  namespace: victoria-metrics
+spec:
+  groups:
+    - name: nas
+      rules:
+        # Метрики NAS 10.11.12.237 не собираются 10 минут. Либо NAS лежит (S3, бэкапы VolSync, CNPG Barman, пакеты Forgejo), либо
+        # остановлено приложение node-exporter в TrueNAS.
+        - alert: NasDown
+          expr: up{job="nas"} == 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "NAS не отвечает"
+
+        # Пул {{ $labels.zpool }} в состоянии {{ $labels.state }}. RAIDZ1 переживает потерю одного диска, второй отказ — потеря
+        # данных. Проверить: zpool status {{ $labels.zpool }}.
+        - alert: NasPoolDegraded
+          expr: node_zfs_zpool_state{job="nas",state!="online"} == 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "NAS: пул {{ $labels.zpool }} в состоянии {{ $labels.state }}"
+
+        # Диск {{ $labels.chip }} выше 70 °C полчаса, NVMe скоро начнёт троттлить. Проверить вентилятор и температуру в комнате.
+        - alert: NasDiskTemperatureHigh
+          # temp1 is the composite sensor; under load 48-62°C (2026-12-26)
+          expr: node_hwmon_temp_celsius{job="nas",chip=~"nvme_.*",sensor="temp1"} > 70
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "NAS: диск {{ $labels.chip }} нагрелся до {{ $value | humanize }}°C"
+
+        # В пуле меньше 15% места. Туда пишут S3 и бэкапы, ZFS замедляется почти полным.
+        - alert: NasPoolFull
+          # A dataset's size shrinks as others grow, so avail/size of one mountpoint is wrong
+          expr: |
+            max(node_filesystem_avail_bytes{job="nas",mountpoint="/mnt/tank"}) by (job, instance) < 0.15 * 5.6e12
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "NAS: в пуле свободно {{ $value | humanize1024 }}B"

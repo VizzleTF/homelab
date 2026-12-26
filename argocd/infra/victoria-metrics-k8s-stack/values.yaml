@@ -432,7 +432,7 @@ homelab-common:
   networkPolicy:
     enabled: true
     # ops node and router exporters (vmstaticscrape-{ops-node,router}).
-    lanEgress: [10.11.11.153/32, 10.11.12.1/32]
+    lanEgress: [10.11.11.153/32, 10.11.12.1/32, 10.11.12.237/32]
     allow:
       # PromQL queries, crowdsec-scraper remote write, pushed CronJob metrics
       - namespaces: [openbao, backup-drill, robusta, crowdsec-scraper, netbird]
@@ -582,11 +582,11 @@ homelab-common:
                   - alertname="TargetDown"
                 equal: ['cluster']
 
-              # NAS unreachable over SNMP -> its status alerts carry no data anyway
+              # NAS exporter down -> its status alerts carry no data anyway
               - source_matchers:
-                  - alertname="NasSnmpDown"
+                  - alertname="NasDown"
                 target_matchers:
-                  - alertname=~"NasRaidDegraded|NasDiskUnhealthy|NasDiskBadSectors|NasSystemFault|NasDiskTemperatureHigh|NasVolumeFull|TargetDown"
+                  - alertname=~"NasPoolDegraded|NasDiskTemperatureHigh|NasPoolFull|TargetDown"
                 equal: ['job']
 
               - source_matchers:

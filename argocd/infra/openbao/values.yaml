@@ -435,6 +435,8 @@ homelab-common:
         RCLONE_CONFIG_GARAGE_ENDPOINT: "https://s3.example.com"
         RCLONE_CONFIG_GARAGE_REGION: "garage"
         RCLONE_CONFIG_GARAGE_FORCE_PATH_STYLE: "true"
+        # TrueNAS S3 denies the CreateBucket that rclone sends before a multipart upload
+        RCLONE_CONFIG_GARAGE_NO_CHECK_BUCKET: "true"
         RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID: "{{ .garage_ak }}"
         RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY: "{{ .garage_sk }}"
         RCLONE_CONFIG_OVH_TYPE: "s3"
