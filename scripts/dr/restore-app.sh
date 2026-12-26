@@ -29,7 +29,6 @@ source "$(dirname "$0")/lib/volsync-restore.sh"
 vct_size() {
   case "$1" in
     database-storage-obsidian-livesync-couchdb-0) echo 5Gi ;;  # obsidian-livesync persistentVolume.size
-    wazuh-data-wazuh-manager-master-0) echo 20Gi ;;            # wazuh cluster.spec.manager.master.storageSize
   esac
 }
 # Old keys of the hand-written table, for existing runbooks.

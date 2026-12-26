@@ -39,7 +39,6 @@ spec:
     - {namespace: '!tfstate-mirror', server: '*'}
     - {namespace: '!victoria-logs', server: '*'}
     - {namespace: '!volsync-system', server: '*'}
-    - {namespace: '!wazuh-operator', server: '*'}
   # Only what apps render today; a chart that adds CRDs, webhooks or
   # PVs/StorageClasses fails sync instead of landing silently.
   clusterResourceWhitelist:
@@ -53,13 +52,5 @@ spec:
     ignore:
       - kind: ConfigMap
         name: cnpg-default-monitoring
-      - kind: ConfigMap
-        name: "wazuh-*"
-      - kind: PersistentVolumeClaim
-        name: indexer-data-wazuh-indexer-0
-      - kind: PersistentVolumeClaim
-        name: wazuh-data-queue-wazuh-manager-master-0
-      - kind: PersistentVolumeClaim
-        name: wazuh-data-wazuh-manager-master-0
       - kind: PersistentVolumeClaim
         name: database-storage-obsidian-livesync-couchdb-0

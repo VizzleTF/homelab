@@ -35,7 +35,7 @@ global:
         # router config).
         ovh-crypt: [shared/ovh-crypt]
         # Authentik reads these for its blueprints' !Env.
-        oidc-clients: [argocd/oidc, victoria-metrics/oidc, immich/oidc, wazuh/oidc, trek/oidc, forgejo/oidc]
+        oidc-clients: [argocd/oidc, victoria-metrics/oidc, immich/oidc, trek/oidc, forgejo/oidc]
         # cert-manager DNS-01 reads it; path name left from the retired Cloudflare external-dns.
         cloudflare: [external-dns/cloudflare]
         # NordLynx key of the gluetun sidecars (ADR-007).
@@ -62,7 +62,6 @@ global:
         trek: [backup]
         vaultwarden: [backup]
         victoria-metrics: [telegram, gatus-heartbeat]
-        wazuh: [backup]
 
   dns:
     domain: example.com

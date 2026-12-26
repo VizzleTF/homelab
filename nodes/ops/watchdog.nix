@@ -113,15 +113,6 @@
           alerts = [ { type = "custom"; description = "*.example.com certificate expires in under 10 days (cert-manager)"; } ];
         }
         {
-          name = "wazuh-manager lb";
-          group = "cluster";
-          # LB IPs live on BGP routes; this one lost its route once and agents went silent.
-          url = "tcp://10.11.10.140:1514";
-          interval = "5m";
-          conditions = [ "[CONNECTED] == true" ];
-          alerts = [ { type = "custom"; description = "Wazuh manager LB 10.11.10.140 unreachable (BGP route?)"; } ];
-        }
-        {
           name = "outside watchdog";
           group = "watchdog";
           # Gatus on vps-fi: if it dies, a dead house goes unreported.

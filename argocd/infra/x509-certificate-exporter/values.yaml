@@ -6,7 +6,7 @@ image:
   digest: sha256:3863f835ba95af6b8130a0ab0d8063b2a6136adc495111b017371637d0137a88
 
 secretsExporter:
-  # CNPG, Cilium and Wazuh keep their CAs in Opaque Secrets.
+  # CNPG and Cilium keep their CAs in Opaque Secrets.
   secretTypes:
     - type: kubernetes.io/tls
       keyPatterns: ['^(tls|ca)\.crt$']

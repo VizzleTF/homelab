@@ -11,7 +11,7 @@ spec:
     - name: x509-certificate-exporter
       rules:
         # Владелец секрета не продлил сертификат вовремя. cert-manager: kubectl describe certificate -n
-        # {{ $labels.secret_namespace }}; операторы (CNPG, Kyverno, Wazuh, webhooks): логи оператора.
+        # {{ $labels.secret_namespace }}; операторы (CNPG, Kyverno, webhooks): логи оператора.
         - alert: CertificateExpiringSoon
           expr: (x509_cert_not_after - time()) < 6 * 86400 and x509_cert_expired == 0
           for: 1h

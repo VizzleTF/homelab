@@ -71,7 +71,7 @@ vector:
           namespace_labels: ""
 
       # kube-apiserver audit (CP nodes only). read_from: end is required, else every
-      # pod restart floods the SIEM with a day of history.
+      # pod restart floods the store with a day of history.
       kube_audit:
         type: file
         include:
@@ -92,7 +92,7 @@ vector:
       parser:
         inputs: [filter_noise]
 
-      # Full audit is ~100MB per couple of hours per CP node; the SIEM gets only these.
+      # Full audit is ~100MB per couple of hours per CP node; only these are kept.
       kube_audit_security:
         type: filter
         inputs: [kube_audit]
@@ -111,27 +111,18 @@ vector:
       # Fewer writes: ignored fields are ~half of every record. Keep other
       # pod_labels: the Explorer dashboard filters by app.kubernetes.io/name.
       vlogs:
+        inputs: [parser, kube_audit_security]
         batch:
           timeout_secs: 10
         request:
           headers:
             VL-Ignore-Fields: kubernetes.pod_labels.pod-template-hash,kubernetes.pod_labels.controller-revision-hash,kubernetes.container_id,kubernetes.container_image_id,kubernetes.pod_ips,kubernetes.pod_uid,file,source_type
-      # Talos can't send an audit webhook, so Wazuh gets syslog (LB IP, see [[wazuh]]).
-      wazuh_syslog:
-        type: socket
-        inputs: [kube_audit_security]
-        address: 10.11.10.140:514
-        mode: udp
-        encoding:
-          codec: text
 
 homelab-common:
   # VictoriaLogs has no auth (read + delete API) and holds the audit stream:
   # only Grafana and vmagent may connect.
   networkPolicy:
     enabled: true
-    # syslog forward to the wazuh-manager LB IP (UDP via LB untested).
-    lanEgress: [10.11.10.140/32]
     allow:
       - namespaces: [victoria-metrics]
         ports: [9428, 9090]

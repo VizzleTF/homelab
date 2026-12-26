@@ -26,8 +26,8 @@ spec:
 
         # remnawave_node_status=0 больше 10 минут для node_name={{ $labels.node_name }}
         # (uuid={{ $labels.node_uuid }}).
-        # Прежде чем подозревать саму ноду — проверить DNS/регистратора и баны
-        # Wazuh (iptables -S INPUT): оба сценария уже выглядели как «нода сломалась».
+        # Прежде чем подозревать саму ноду — проверить DNS/регистратора:
+        # такой сценарий уже выглядел как «нода сломалась».
         # ssh vps-panel 'rwapi GET /api/nodes | jq -r ".response[] | \"\(.name) \(.isConnected)\""'
         # dig +short {{ $labels.node_name }}.vpn.example.org
         - alert: RemnawaveNodeDown

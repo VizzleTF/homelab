@@ -67,7 +67,7 @@ configuration:
   # No exemptions: Talos already sets [kube-system]; the merge appends a copy and
   # kube-apiserver fails with "exemptions.namespaces[1]: Duplicate value".
 ---
-# Only what Vector forwards to Wazuh (argocd/infra/victoria-logs); logging all
+# Only what Vector sends to VictoriaLogs (argocd/infra/victoria-logs); logging all
 # reads cost 1-4 GB/day per CP disk shared with etcd. exec/attach/portforward
 # go first: over websockets they arrive as "get" and the read rule drops them.
 apiVersion: v1alpha1

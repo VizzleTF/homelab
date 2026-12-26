@@ -1,4 +1,4 @@
-# Baseline: restricted would flag Longhorn, Cilium, Wazuh (privileged by design).
+# Baseline: restricted would flag Longhorn, Cilium (privileged by design).
 podSecurityStandard: baseline  # pinned: deliberate choice (comment above), also the chart default
 
 # Only the excluded namespaces below may run privileged/hostPath/hostNetwork pods.
@@ -11,7 +11,6 @@ vpolExclude:
     - netbird                  # WireGuard routing peers
     - crowdsec-scraper         # netbird peer
     - torrserver               # gluetun sidecar (NET_ADMIN)
-    - wazuh                    # operator pods + privileged VolSync mover
     - victoria-metrics         # node-exporter (hostPID/hostNetwork)
     - victoria-logs            # vector reads /var/log on the host
     - spegel                   # containerd socket

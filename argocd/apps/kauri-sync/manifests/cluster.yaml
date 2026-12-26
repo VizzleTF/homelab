@@ -32,7 +32,7 @@ spec:
       # Near-idle: zero-filling a 16 MB segment per archive_timeout was most of the writes.
       wal_init_zero: "off"
       wal_compression: "lz4"
-      # Logins with their client, for Wazuh.
+      # Logins with their client.
       log_connections: "on"
       log_disconnections: "on"
     # TLS only. CNPG puts its own rules for replication and the operator first
