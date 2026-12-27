@@ -432,7 +432,7 @@ homelab-common:
   networkPolicy:
     enabled: true
     # ops node and router exporters (vmstaticscrape-{ops-node,router}).
-    lanEgress: [10.11.11.153/32, 10.11.12.1/32, 10.11.12.237/32]
+    lanEgress: [10.11.11.153/32, 10.11.12.1/32, 10.11.12.192/32, 10.11.12.237/32]
     allow:
       # PromQL queries, crowdsec-scraper remote write, pushed CronJob metrics
       - namespaces: [openbao, backup-drill, robusta, crowdsec-scraper, netbird]

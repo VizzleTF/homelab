@@ -1,0 +1,17 @@
+# The Claude VM on the ops node (nodes/ops/claude-vm).
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMStaticScrape
+metadata:
+  name: claude-vm
+  namespace: victoria-metrics
+spec:
+  jobName: claude-vm
+  targetEndpoints:
+    - targets:
+        - 10.11.12.192:9100
+      scheme: http
+      path: /metrics
+      interval: 30s
+      labels:
+        job: claude-vm
+        instance: claude-vm

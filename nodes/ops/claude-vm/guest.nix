@@ -66,6 +66,13 @@ in
     };
   };
 
+  # scraped by the cluster vmagent (job claude-vm), alerts in vmrule-claude-vm.yaml
+  services.prometheus.exporters.node = {
+    enable = true;
+    enabledCollectors = [ "systemd" ];
+    openFirewall = true;
+  };
+
   environment.variables = {
     BAO_ADDR = "https://openbao.example.com";
     BAO_PATH = "homelab/claude-vm/forgejo"; # scripts/forgejo-pr.sh
@@ -99,8 +106,11 @@ in
     cmd = [ "--settings" "/data/settings.json" "--vault" "/vault" "daemon" ];
     extraOptions = [ "--network=host" ];
   };
-  # `ready` is created after the first pull was compared with another device
-  systemd.services.podman-livesync.unitConfig.ConditionPathExists = "/var/lib/livesync/ready";
+  systemd.services.podman-livesync = {
+    # `ready` is created after the first pull was compared with another device
+    unitConfig.ConditionPathExists = "/var/lib/livesync/ready";
+    serviceConfig.Restart = lib.mkForce "always";
+  };
   systemd.tmpfiles.rules = [
     "d /var/lib/livesync 0700 claude users -"
     "d /home/claude/obsidian 0700 claude users -"
