@@ -2,7 +2,7 @@
 
 # Homelab: Talos + ArgoCD
 
-A single-tenant home cluster: four bare-metal Talos nodes managed by ArgoCD, with OpenBao as the only source of truth for secrets. Terraform provisions it, VictoriaMetrics monitors it, and VolSync backs it up to Garage S3 on a Synology NAS and to OVH.
+A single-tenant home cluster: four bare-metal Talos nodes managed by ArgoCD, with OpenBao as the only source of truth for secrets. Terraform provisions it, VictoriaMetrics monitors it, and VolSync backs it up to S3 on a TrueNAS NAS and to OVH.
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/VizzleTF/homelab)
 
@@ -19,7 +19,7 @@ A single-tenant home cluster: four bare-metal Talos nodes managed by ArgoCD, wit
 - Single operator. No human PR reviewer and no second admin account; CI checks gate every merge, and the root Application and ApplicationSets are guarded against cascade deletion.
 - Four small boxes running Talos directly, not a rack. RAM is the binding constraint, not CPU.
 - Origin git is off-cluster. Forgejo runs on a fifth box (`ops`, NixOS, declarative), so a dead cluster cannot take the GitOps source of truth with it.
-- The Synology NAS is independent of the cluster: its own TLS (`acme.sh`), its own DNS (OpenWrt), its own reverse proxy (DSM nginx). Cluster failure does not affect stored data.
+- The TrueNAS NAS is independent of the cluster: its own TLS (built-in ACME client), its own DNS (OpenWrt), its own S3 service. Cluster failure does not affect stored data.
 
 ---
 
@@ -40,7 +40,7 @@ A single-tenant home cluster: four bare-metal Talos nodes managed by ArgoCD, wit
 | Observability         | VictoriaMetrics + VictoriaLogs + Vector | Grafana, Alertmanager into Robusta, Robusta into Telegram            |
 | Policy and security   | Kyverno                                 | Admission policies                                                   |
 | Dependency updates    | Renovate                                | In-cluster CronJob, opens PRs against Forgejo                        |
-| Backups               | VolSync + Barman                        | Two independent restic chains (Garage on the NAS, OVH Frankfurt), each with its own key; Barman for Postgres WAL and PITR |
+| Backups               | VolSync + Barman                        | Two independent restic chains (the NAS, OVH Frankfurt), each with its own key; Barman for Postgres WAL and PITR |
 
 ---
 
@@ -121,7 +121,7 @@ Bare-metal hosts run Talos directly (no hypervisor underneath), plus one NixOS b
 | worker        | 1     | talos-worker-01 on 10.11.11.111; 16 threads, 32 GiB, Intel iGPU for Immich ML |
 | ops node      | 1     | NixOS, outside the cluster: Forgejo, backup timers, watchdog, a second Actions runner (`nodes/ops/`) |
 
-Cold storage and backups live off-cluster on a Synology NAS, exposed as Garage S3 on a dedicated DSM volume with a local certificate.
+Cold storage and backups live off-cluster on a TrueNAS NAS (RAIDZ1), exposed through its built-in S3 service with its own certificate. The S3 region and the backup target are still named `garage`, after the server that ran there before.
 
 ---
 
@@ -139,7 +139,7 @@ Three L3 subnets, no L2 announcements:
 |---|---|
 | `10.11.10.0/24` | LB IP pool: Service `LoadBalancer` IPs, **L3-only** (no L2 segment), announced via BGP |
 | `10.11.11.0/24` | Servers VLAN: k8s nodes, Talos VIP, ops node |
-| `10.11.12.0/24` | LAN: Wi-Fi/DHCP clients, Synology NAS, router management |
+| `10.11.12.0/24` | LAN: Wi-Fi/DHCP clients, TrueNAS NAS, router management |
 
 Cilium peers eBGP with OpenWrt (BIRD2) from every node (ASN `65010` ↔ `65000`). Each LB IP is advertised as a `/32` with ECMP across all cluster nodes. An `externalTrafficPolicy: Local` service is advertised only from the node hosting its pod, so single-replica workloads keep the source IP. `scripts/openwrt-bgp-setup.sh` generates the BIRD config.
 
@@ -159,25 +159,25 @@ OpenBao is the single source of truth for secrets. It runs in HA mode (3-member 
 
 External Secrets Operator renders Kubernetes `Secret` objects from OpenBao paths shaped like `home/homelab/k8s/<ns>/<purpose>`. There is no ClusterSecretStore: `homelab-common` renders one ServiceAccount and one `SecretStore` (`openbao-<release>`) per release, and each OpenBao role can read only its own namespace's path plus explicit grants.
 
-Garage requires `AWS_DEFAULT_REGION=garage` in the env; without it, `HeadBucket` returns 400. This catches every S3 client (Barman, restic movers, Terraform S3 backend, rclone CronJobs).
+The NAS S3 needs `AWS_DEFAULT_REGION=garage` in the env. This catches every S3 client (Barman, restic movers, Terraform S3 backend, rclone CronJobs).
 
 ---
 
 ## Backups
 
-Two targets, and neither is a copy of the other: **Garage** on the Synology (`s3.example.com`) and **OVH Frankfurt** are both written to directly, each with its own restic repository and its own encryption password. Losing one target, or the key to it, leaves the other intact and readable.
+Two targets, and neither is a copy of the other: **the NAS** (`s3.example.com`, target `garage`) and **OVH Frankfurt** are both written to directly, each with its own restic repository and its own encryption password. Losing one target, or the key to it, leaves the other intact and readable.
 
 | Layer | What | Where | Schedule | Retention |
 |---|---|---|---|---|
-| PVC data | 14 volumes across 11 apps, one `ReplicationSource` per target | `restic-apps/<name>` on both | Garage nightly 00:10–03:30 UTC; OVH mostly Sundays 01:40–08:00 UTC | Garage 7 daily + 4 weekly; OVH 12 weekly + 6 monthly |
+| PVC data | 14 volumes across 11 apps, one `ReplicationSource` per target | `restic-apps/<name>` on both | NAS nightly 00:10–03:30 UTC; OVH mostly Sundays 01:40–08:00 UTC | NAS 7 daily + 4 weekly; OVH 12 weekly + 6 monthly |
 | Forgejo (ops node) | `forgejo dump` via restic | `restic-apps/forgejo-ops` on both | daily 02:15 node-local time | 7 daily + 4 weekly + 6 monthly |
-| Postgres | cnpg-cluster, immich-cluster, alerse-sync-db and kauri-sync-db, Barman WAL + base backups | `cnpg-backups/`, `alerse-sync-backups/` and `kauri-sync-backups/` on Garage | continuous WAL, base backup daily | 7d, PITR |
+| Postgres | cnpg-cluster, immich-cluster, alerse-sync-db and kauri-sync-db, Barman WAL + base backups | `cnpg-backups/`, `alerse-sync-backups/` and `kauri-sync-backups/` on the NAS | continuous WAL, base backup daily | 7d, PITR |
 | Postgres, off-site | `pg_dump -Fc` per database, independent of Barman | `crypt/pg-logical/` (rclone crypt) on OVH | 03:50 UTC | 90d |
-| etcd | `talosctl etcd snapshot` from the ops node | `snapshots/etcd/` on Garage, `crypt/snapshots/etcd/` (rclone crypt) on OVH | daily 04:15 node-local time | 30d |
-| OpenBao | Raft snapshot over the HTTP API | `snapshots/openbao/` on Garage, `crypt/snapshots/openbao/` (rclone crypt) on OVH | 02:05 UTC | 90d |
+| etcd | `talosctl etcd snapshot` from the ops node | `snapshots/etcd/` on the NAS, `crypt/snapshots/etcd/` (rclone crypt) on OVH | daily 04:15 node-local time | 30d |
+| OpenBao | Raft snapshot over the HTTP API | `snapshots/openbao/` on the NAS, `crypt/snapshots/openbao/` (rclone crypt) on OVH | 02:05 UTC | 90d |
 | DR pack | Shamir keys, root token, Raft snapshot, bootstrap creds in one GPG file | `snapshots/dr-pack/` on both | Sundays 02:40 UTC | last 8 |
-| Terraform state | Garage → OVH mirror | `crypt/terraform-state/` (rclone crypt) on OVH | 08:00 UTC | — |
-| OpenWrt | `sysupgrade -b` of the home router | `config-backups/openwrt/` on Garage, `crypt/openwrt/` (rclone crypt) on OVH | Sundays 05:30 UTC | 90d |
+| Terraform state | NAS → OVH mirror | `crypt/terraform-state/` (rclone crypt) on OVH | 08:00 UTC | — |
+| OpenWrt | `sysupgrade -b` of the home router | `config-backups/openwrt/` on the NAS, `crypt/openwrt/` (rclone crypt) on OVH | Sundays 05:30 UTC | 90d |
 
 Each volume declares `volsync:` in its values; `homelab-common` renders one `ReplicationSource` per target. Restic repository names are cluster-unique (the name is the path under `restic-apps/`). Everything except the immich library uses `copyMethod: Snapshot` (frozen Longhorn snapshot → clone in `longhorn-volsync-clone`); immich uses `Direct`, a full clone does not fit the disks. A weekly `backup-drill` restores one repository into a throwaway namespace, alternating targets, and alerts on failure.
 

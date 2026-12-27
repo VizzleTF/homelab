@@ -90,16 +90,16 @@
           url = "https://s3.example.com";
           interval = "5m";
           conditions = [ "[STATUS] < 500" ];
-          alerts = [ { type = "custom"; description = "Garage S3 on the NAS is unreachable"; } ];
+          alerts = [ { type = "custom"; description = "S3 on the NAS is unreachable"; } ];
         }
         {
           name = "s3 certificate";
           group = "storage";
-          # acme.sh cron on the NAS; when it breaks, every restic, rclone and barman copy fails.
+          # renewed by the ACME client of TrueNAS; when it breaks, every restic, rclone and barman copy fails.
           url = "https://s3.example.com";
           interval = "1h";
           conditions = [ "[CERTIFICATE_EXPIRATION] > 240h" ];
-          alerts = [ { type = "custom"; description = "s3.example.com certificate expires in under 10 days (acme.sh on the NAS)"; } ];
+          alerts = [ { type = "custom"; description = "s3.example.com certificate expires in under 10 days (ACME renewal on TrueNAS)"; } ];
         }
         {
           name = "wildcard certificate";

@@ -74,7 +74,7 @@ global:
       name: cilium-gateway-tls
       namespace: kube-system
 
-  # Restic targets: garage = on-prem Synology, ovh = off-site. Separate passwords:
+  # Restic targets: garage = on-prem TrueNAS, ovh = off-site. Separate passwords:
   # corruption of one repo never reaches the other. Keep the passwords in the
   # offline DR pack too: OpenBao is restored from a backup encrypted with them.
   volsync:

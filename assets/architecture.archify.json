@@ -113,8 +113,8 @@
     {
       "id": "garage",
       "type": "database",
-      "label": "Garage S3",
-      "sublabel": "Synology NAS",
+      "label": "NAS S3",
+      "sublabel": "TrueNAS",
       "pos": [
         1080,
         250
