@@ -38,6 +38,8 @@ rules:
 ---
 # scripts/vm.sh reads metrics, rules and targets through the apiserver service proxy.
 # `get` is the narrowest verb that reaches them; the name includes the port.
+# RBAC cannot filter URLs and VictoriaMetrics deletes series over GET too: use this
+# only for queries, never for /api/v1/admin/*, /snapshot/* or /internal/*.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
