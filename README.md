@@ -31,7 +31,7 @@ A single-tenant home cluster: four bare-metal Talos nodes managed by ArgoCD, wit
 | Provisioning          | Terraform + `siderolabs/talos`          | Per-node entries in `terraform_talos/configs/nodes.yaml`             |
 | CNI                   | Cilium                                  | eBPF, kube-proxy replacement, WireGuard pod-to-pod, BGP to OpenWrt   |
 | Ingress               | Cilium Gateway API                      | Two Gateways: internal, TLS passthrough; experimental-channel CRDs |
-| External access       | NetBird mesh + Reverse Proxy on a VPS   | Apps are LAN + mesh only; the proxy publishes single services (cleanbot webhook) |
+| External access       | NetBird mesh + Reverse Proxy on a VPS   | Apps are LAN + mesh only; the proxy publishes three services: the cleanbot webhook, the Alerse sync server and Home Assistant |
 | TLS                   | cert-manager + Cloudflare DNS-01        | One wildcard secret in `kube-system`, every Gateway references it    |
 | Storage               | Longhorn + local-path                   | Longhorn is the default class (2 replicas, `Retain`); self-replicating or disposable stores (the shared CNPG cluster, OpenBao Raft, vmsingle) use local-path |
 | Secrets               | OpenBao HA + External Secrets Operator  | MPL 2.0 fork of Vault 1.14.x, API-compatible; KV v2 mount `home`     |
@@ -113,13 +113,16 @@ Each component declares a `wave:` in `argocd/{infra,apps}/*/config.yaml`: the de
 
 ## Hardware
 
-Bare-metal hosts run Talos directly (no hypervisor underneath), plus one NixOS box that is deliberately not a cluster member:
+Bare-metal hosts run Talos directly (no hypervisor underneath). The rest is deliberately not part of the cluster:
 
 | Role          | Count | Notes                                                  |
 |---------------|-------|--------------------------------------------------------|
 | control-plane | 3     | talos-cp-{01,02,03} on 10.11.11.{101,102,103}; 4 cores, 16 GiB each; the control-plane taint is removed, so they run workloads |
 | worker        | 1     | talos-worker-01 on 10.11.11.111; 16 threads, 32 GiB, Intel iGPU for Immich ML |
 | ops node      | 1     | NixOS, outside the cluster: Forgejo, backup timers, watchdog, a second Actions runner, and two VMs: Home Assistant (`haos`) and `claude` for agent sessions (`nodes/ops/`) |
+| NAS           | 1     | TrueNAS, outside the cluster: S3 for backups, git mirror, PXE |
+| router        | 1     | OpenWrt: internet, DHCP, LAN DNS for every app, BGP peer of the nodes. Without it no app opens, even at home |
+| VPS           | 4     | Outside the cluster, managed over SSH: NetBird server and Reverse Proxy, VPN panel and nodes, an external watchdog |
 
 Cold storage and backups live off-cluster on a TrueNAS NAS (RAIDZ1), exposed through its built-in S3 service with its own certificate. The S3 region and the backup target are still named `garage`, after the server that ran there before.
 
@@ -133,7 +136,7 @@ LAN, mesh →  cilium-gateway             every HTTPRoute     (10.11.10.138)
 LAN + TLS →  cilium-gateway-tls         TLSRoute passthrough (10.11.10.139)
 ```
 
-Three L3 subnets, no L2 announcements:
+Three L3 subnets matter to the cluster, no L2 announcements (an IoT VLAN is separate):
 
 | Subnet | Role |
 |---|---|
@@ -169,7 +172,7 @@ Two targets, and neither is a copy of the other: **the NAS** (`s3.example.com`, 
 
 | Layer | What | Where | Schedule | Retention |
 |---|---|---|---|---|
-| PVC data | 13 volumes across 10 apps, one `ReplicationSource` per target | `restic-apps/<name>` on both | NAS nightly 00:10–03:30 UTC; OVH mostly Sundays 01:40–08:00 UTC | NAS 7 daily + 4 weekly; OVH 12 weekly + 6 monthly |
+| PVC data | 13 volumes across 10 apps, one `ReplicationSource` per target | `restic-apps/<name>` on both | NAS nightly 00:10–03:30 UTC; OVH Sundays 01:40–08:00 UTC, Vaultwarden daily | NAS 7 daily + 4 weekly; OVH 12 weekly + 6 monthly |
 | Forgejo (ops node) | `forgejo dump` via restic | `restic-apps/forgejo-ops` on both | daily 02:15 node-local time | 7 daily + 4 weekly + 6 monthly |
 | Forgejo packages | the `homelab-common` chart and app images; without them no Application renders | live on the NAS, `crypt/forgejo-packages/` (rclone crypt) on OVH | daily 03:00 node-local time | mirror |
 | Home Assistant | its own encrypted archive | NAS share `ha_backup`, `crypt/home-assistant/` (rclone crypt) on OVH | daily 04:30 and 05:15 node-local time | NAS last 7, OVH 30d |
@@ -190,7 +193,7 @@ Each volume declares `volsync:` in its values; `homelab-common` renders one `Rep
 # One app, into its own namespace, from either target:
 DR_RESTIC_TARGET=garage scripts/dr/restore-app.sh vaultwarden
 
-# Whole cluster, once fresh Talos is up (terraform_talos apply):
+# Whole cluster, once fresh Talos and an empty etcd are up:
 scripts/dr/restore.sh all
 ```
 
@@ -208,7 +211,7 @@ Origin is Forgejo on the `ops` node; GitHub is a read-only mirror. `main` is pro
 
 ## Provisioning a node
 
-Boot the Talos factory ISO (`terraform_talos/modules/talos/schematic.yaml`), add the node to `terraform_talos/configs/nodes.yaml`, run `terraform -chdir=terraform_talos apply`. Any `talos_machine_secrets` change invalidates pod SA tokens cluster-wide: expect ~15 min of rollouts.
+Boot the Talos factory ISO (`terraform_talos/modules/talos/schematic.yaml`), add the node to `terraform_talos/configs/nodes.yaml`, push the config with `talosctl apply-config --insecure`, then run `terraform -chdir=terraform_talos apply`. The apply alone cannot reach a node that still sits on its DHCP address; the steps are in `.claude/skills/managing-talos-node/`. Any `talos_machine_secrets` change invalidates pod SA tokens cluster-wide: expect ~15 min of rollouts.
 
 ---
 
