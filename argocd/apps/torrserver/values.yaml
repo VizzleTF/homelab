@@ -75,7 +75,7 @@ homelab-common:
               # The bundled NordVPN list is from 2024-03 and mostly dead: up to 25
               # attempts per start. The refreshed one is kept on the gluetun volume.
               - name: UPDATER_PERIOD
-                value: 1h
+                value: 24h
               - name: TZ
                 value: Europe/Nicosia
             envFrom:
