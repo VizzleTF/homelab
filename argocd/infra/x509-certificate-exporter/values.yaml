@@ -2,8 +2,10 @@
 # certs included. No prometheus-operator CRDs: scrape and alerts live in
 # manifests/ as VM objects. Plan: obsidian 116 Plans/cert-expiry-monitoring.md
 image:
-  # pinned: the exporter reads every Secret in the cluster; bump with the chart (4.2.4)
-  digest: sha256:3863f835ba95af6b8130a0ab0d8063b2a6136adc495111b017371637d0137a88
+  # pinned by digest: the exporter reads every Secret in the cluster
+  registry: quay.io  # pinned: Renovate needs registry+repository next to tag
+  repository: enix/x509-certificate-exporter  # pinned: Renovate needs registry+repository next to tag
+  tag: "4.2.7@sha256:2b00f1cc16a0e942a91ca7e6683c796b7fcb0f599a6a5c86b585aa5557ebb92e"
 
 secretsExporter:
   # CNPG and Cilium keep their CAs in Opaque Secrets.

@@ -34,7 +34,7 @@ homelab-common:
         - name: alerse-site
           image:
             repository: ghcr.io/vizzletf/alerse-site
-            # Renovate follows the digest of `latest` (renovate.json, alerse-site rule).
+            # Renovate follows the digest of `latest`.
             tag: "latest@sha256:f803dbd32c13648353cde9c843709b284e3fd559c28e2227029d120b73fa6f97"
           ports:
             - name: http

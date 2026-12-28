@@ -3,6 +3,7 @@
 # resource or change a CustomResourceDefinition: both render cleanly, so every
 # other check stays green and automerge would ship them unread. The reviewer
 # reads the removal list and adds the `diff-reviewed` label to let the PR through.
+# On renovate/* branches CI only prints the list.
 #
 # Inputs are argocd-diff-preview --output-branch-manifests files. Both hold the
 # same set of Applications (the ones the PR touches), so a resource missing from

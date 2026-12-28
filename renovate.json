@@ -4,8 +4,9 @@
     "config:best-practices",
     ":dependencyDashboard"
   ],
-  "description": "No rebaseWhen=behind-base-branch: it was for block_on_outdated_branch (405 on a behind branch), which is off since 2026-08-02. With it every daily run rebased each PR because main had moved, CI was still pending when the run ended, and no PR automerged from 2026-11-18 to 2026-11-28.",
+  "description": "Every update of every type automerges once the required CI checks are green (owner decision 2026-12-28). The allowedVersions and enabled:false rules below only skip versions that cannot work here. No minimumReleaseAge: GHCR images without an OCI `created` timestamp stayed pending forever (removed 2026-06-14). No rebaseWhen=behind-base-branch: it was for block_on_outdated_branch (405 on a behind branch), which is off since 2026-08-02. With it every daily run rebased each PR because main had moved, CI was still pending when the run ended, and no PR automerged from 2026-11-18 to 2026-11-28.",
   "timezone": "UTC",
+  "automerge": true,
   "configMigration": true,
   "osvVulnerabilityAlerts": true,
   "vulnerabilityAlerts": {
@@ -19,29 +20,21 @@
     "enabled": true
   },
   "lockFileMaintenance": {
-    "description": "Weekly refresh of nodes/ops/flake.lock (nix) and terraform_talos/.terraform.lock.hcl. Schedule `* * * * 1` because the Renovate CronJob runs at 06:00 UTC, outside the default `before 4am on monday`. No automerge: a merged flake.lock is live only after /deploying-ops-node.",
+    "description": "Weekly refresh of nodes/ops/flake.lock (nix) and terraform_talos/.terraform.lock.hcl. Schedule `* * * * 1` because the Renovate CronJob runs at 06:00 UTC, outside the default `before 4am on monday`. A merged flake.lock is live only after /deploying-ops-node.",
     "enabled": true,
-    "schedule": ["* * * * 1"],
-    "addLabels": ["needs-review"]
+    "schedule": ["* * * * 1"]
   },
-  "prConcurrentLimit": 10,
+  "prConcurrentLimit": 0,
   "prHourlyLimit": 0,
   "commitMessagePrefix": "chore(deps):",
   "packageRules": [
-    {
-      "description": "Every update (major, minor, patch, pin) automerges once the required CI checks are green (gitleaks, yamllint, helm-lint, kubeconform, argocd-diff); CI plus ArgoCD health is the gate. No minimumReleaseAge: with the default timestamp-required behaviour GHCR images without an OCI `created` timestamp stayed pending forever (removed 2026-06-14).",
-      "matchUpdateTypes": ["major", "minor", "patch", "pin"],
-      "automerge": true,
-      "automergeType": "pr",
-      "addLabels": ["automerge"]
-    },
     {
       "description": "Label major bumps for filtering in the Forgejo UI and the Dependency Dashboard. Does not block the merge.",
       "matchUpdateTypes": ["major"],
       "addLabels": ["major"]
     },
     {
-      "description": "Label major bumps of CRD-carrying components as critical-infra for visibility. Manual approval was dropped on 2026-06-12 (owner decision: everything automerges). Rollback: add automerge:false + dependencyDashboardApproval:true here.",
+      "description": "Label major bumps of CRD-carrying components as critical-infra for visibility. Does not block the merge.",
       "matchPackageNames": [
         "cilium",
         "cloudnative-pg",
@@ -56,35 +49,9 @@
       "addLabels": ["critical-infra"]
     },
     {
-      "description": "Digest-only docker updates are off: every upstream rebuild would open a PR without a version change.",
-      "matchDatasources": ["docker"],
-      "matchUpdateTypes": ["digest"],
-      "enabled": false
-    },
-    {
       "description": "config:best-practices enables docker:pinDigests, which would open @sha256 pin PRs for every image tag. Tags only; images that need a digest pin it by hand in the manifest.",
       "matchDatasources": ["docker"],
       "pinDigests": false
-    },
-    {
-      "description": "The alerse.app site has no version tags: each push to main rebuilds `latest`. Follow its digest, overriding the digest-off rule above (obsidian 116 Plans/alerse-site.md). Automerges like rule 0, which lists no digest: without it the site digest held its own PR and the whole `apps` group open.",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/vizzletf/alerse-site", "ghcr.io/vizzletf/alerse-site-ru"],
-      "matchUpdateTypes": ["digest"],
-      "enabled": true,
-      "automerge": true,
-      "automergeType": "pr",
-      "addLabels": ["automerge"]
-    },
-    {
-      "description": "ArchiSteamFarm pre-releases carry the same X.Y.Z.W tags as stable ones, only the `stable` tag separates them. Follow its digest: upstream supports the latest stable only, and an outdated build once got a user banned by Steam (ASF wiki, FAQ).",
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["ghcr.io/justarchinet/archisteamfarm"],
-      "matchUpdateTypes": ["digest"],
-      "enabled": true,
-      "automerge": true,
-      "automergeType": "pr",
-      "addLabels": ["automerge"]
     },
     {
       "description": "The Forgejo Actions runner speaks the GHES artifact protocol up to v3. upload/download-artifact 3.2.x+ use the v4 protocol and fail with GHESNotSupportedError.",
@@ -98,6 +65,11 @@
       "allowedVersions": "!/^v/"
     },
     {
+      "description": "Immich database tags are `<pg>-<vchord>` (18.3-1.1.0): docker versioning takes `-1.1.0` for a fixed suffix.",
+      "matchPackageNames": ["ghcr.io/tensorchord/cloudnative-vectorchord"],
+      "versioning": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)-(?<patch>\\d+)\\.(?<build>\\d+)\\.(?<revision>\\d+)$"
+    },
+    {
       "description": "TorrServer tags are `MatriX.N[.M]`: docker versioning cannot order them.",
       "matchPackageNames": ["ghcr.io/yourok/torrserver"],
       "versioning": "regex:^MatriX\\.(?<major>\\d+)(\\.(?<minor>\\d+))?(\\.(?<patch>\\d+))?$"
@@ -108,7 +80,7 @@
       "groupName": "apps"
     },
     {
-      "description": "Group `infra`: infra components, AppSet templates, standalone Applications and shared values go in one batch PR. CRD-carrying charts are excluded and get a PR each: a CRD change keeps argocd-diff red until the PR is labelled diff-reviewed, and inside the batch it held every harmless bump with it (PR #815, 2026-10-07).",
+      "description": "Group `infra`: infra components, AppSet templates, standalone Applications and shared values go in one batch PR. CRD-carrying charts are excluded and get a PR each: a red one must not hold every harmless bump with it (PR #815, 2026-10-07).",
       "matchFileNames": [
         "argocd/infra/**",
         "argocd/appsets/**",
@@ -142,29 +114,15 @@
       "groupName": "lint-tools"
     },
     {
-      "description": "Flake input updates of the ops node do not automerge: nixpkgs versioning turns nixos-26.05 -> nixos-26.11 into a minor update that rule 1 would merge, and a merged flake change is live only after /deploying-ops-node.",
-      "matchManagers": ["nix"],
-      "automerge": false,
-      "addLabels": ["needs-review"]
-    },
-    {
-      "description": "forgejo/runner majors do not automerge: v13 has breaking changes, and argocd-diff runs only on this runner, so a broken runner blocks every PR. Merge by hand while no CI is running. Its own group keeps it out of the major-apps batch, which would otherwise lose automerge too.",
-      "matchPackageNames": ["code.forgejo.org/forgejo/runner"],
-      "matchUpdateTypes": ["major"],
-      "automerge": false,
-      "addLabels": ["needs-review"],
-      "groupName": "forgejo-runner"
-    },
-    {
       "description": "Everything under vps/ automerges like the rest of the repo (owner decision 2026-11-15); the vps-deploy workflow rolls each merged compose change out to its hosts with a health gate and rollback, and alerts Telegram on failure (obsidian 116 Plans/vps-auto-update.md). The rules below hold back only the bumps that break a service for sure.",
       "matchFileNames": ["vps/**"],
       "addLabels": ["vps"]
     },
     {
-      "description": "Bridge clients (our dp, the friend's MSK) are XHTTP clients of a cascade bridge. Node images from 3.4.4 ship Xray built with Go 1.27, where xmux.maxConnections is ignored on hung handshakes (XTLS/Xray-core#6797). Hold them on 3.4.3 until that issue is closed or a release is built with -tags http2legacy, then drop this rule.",
+      "description": "Bridge clients (our dp, the friend's MSK) are XHTTP clients of a cascade bridge. Node 3.4.4-3.4.6 ships Xray built with Go 1.27, where xmux.maxConnections is ignored on hung handshakes (XTLS/Xray-core#6797, fixed in v26.12.22). Skip those three; later releases merge.",
       "matchFileNames": ["vps/node-configs/remnanode/docker-compose.dp.yml", "vps/node-configs/friend/remnanode/docker-compose.msk.yml"],
       "matchPackageNames": ["remnawave/node"],
-      "allowedVersions": "<=3.4.3"
+      "allowedVersions": "!/^3\\.4\\.[456]$/"
     },
     {
       "description": "No postgres majors under vps/: a new major does not start on the old data directory, it needs a dump and restore by hand.",

@@ -9,7 +9,8 @@ metadata:
     helm.sh/resource-policy: keep
 spec:
   instances: 1
-  # Compound <pg>-<vchord> tag: Renovate can't parse it, bump by hand.
+  # Compound <pg>-<vchord> tag, ordered by a versioning rule in renovate.json.
+  # renovate: datasource=docker depName=ghcr.io/tensorchord/cloudnative-vectorchord
   imageName: ghcr.io/tensorchord/cloudnative-vectorchord:18.3-1.1.0
   imagePullPolicy: IfNotPresent
   postgresUID: 26

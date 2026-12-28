@@ -203,7 +203,8 @@ jobs:
   argocd-diff:
     # Renders touched Applications for the merge-base with main and PR head in kind (runner dind).
     # Fails on render errors and kubeconform/pluto; a pruned resource or changed
-    # CRD fails unless the PR has the `diff-reviewed` label (add it, re-run). A run
+    # CRD fails unless the PR has the `diff-reviewed` label (add it, re-run) or is
+    # Renovate's: those automerge unreviewed (owner decision 2026-12-28). A run
     # whose gate list differs from the reviewed one removes the label.
     # Only the cluster runner has the `diff-preview` label: kind needs its dind.
     if: github.event_name == 'pull_request'
@@ -348,6 +349,7 @@ jobs:
         id: checks
         env:
           TOKEN: ${{ secrets.DIFF_PREVIEW_TOKEN || github.token }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
           # Runner bash has -e; every check must run, Verdict fails from `fail`.
           set +e -uo pipefail
@@ -378,6 +380,8 @@ jobs:
           echo "### review gate" >> checks.md
           if target-branch/scripts/diff-review-gate.sh output/base-branch.yaml output/target-branch.yaml > gate.log 2>&1; then
             echo "nothing to review" >> checks.md
+          elif [[ "$HEAD_REF" == renovate/* ]]; then
+            { echo "Not blocking a Renovate PR:"; cat gate.log; } >> checks.md
           else
             # The label covers the gate list shown in the comment it was added after. Not
             # cleared on synchronize: `forgejo-pr.sh rerun` pushes an empty commit and

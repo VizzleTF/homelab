@@ -199,7 +199,7 @@ The circular dependency to know about: restic passwords live in OpenBao, and Ope
 
 ## Forgejo-first workflow
 
-Origin is Forgejo on the `ops` node; GitHub is a read-only mirror. `main` is protected: every change is a PR that must pass `gitleaks`, `yamllint`, `helm-lint`, `kubeconform` and `argocd-diff` (renders every touched Application and posts the manifest diff; pruning a resource or changing a CRD also needs the `diff-reviewed` label). After the squash-merge, `mirror-to-github` strips `CLAUDE.md` and `.claude/`, rewrites history with `MIRROR_SANITIZE_RULES`, re-runs gitleaks and force-pushes. `scripts/forgejo-pr.sh` drives the PR with a per-user token, so merges are not attributed to an admin.
+Origin is Forgejo on the `ops` node; GitHub is a read-only mirror. `main` is protected: every change is a PR that must pass `gitleaks`, `yamllint`, `helm-lint`, `kubeconform` and `argocd-diff` (renders every touched Application and posts the manifest diff; pruning a resource or changing a CRD also needs the `diff-reviewed` label, except in Renovate PRs). After the squash-merge, `mirror-to-github` strips `CLAUDE.md` and `.claude/`, rewrites history with `MIRROR_SANITIZE_RULES`, re-runs gitleaks and force-pushes. `scripts/forgejo-pr.sh` drives the PR with a per-user token, so merges are not attributed to an admin.
 
 ---
 
