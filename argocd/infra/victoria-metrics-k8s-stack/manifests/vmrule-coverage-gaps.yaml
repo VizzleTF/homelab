@@ -54,8 +54,9 @@ spec:
         # Самое редкое расписание в кластере — раз в неделю, так что 8 дней
         # без успеха означают, что задача перестала запускаться.
         - alert: CronJobStale
+          # no last_successful_time until the first success, so count from creation
           expr: |
-            (time() - kube_cronjob_status_last_successful_time) > 8 * 86400
+            (time() - (kube_cronjob_status_last_successful_time or kube_cronjob_created)) > 8 * 86400
             unless on (namespace, cronjob) kube_cronjob_spec_suspend == 1
           for: 1h
           labels:

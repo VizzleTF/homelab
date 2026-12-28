@@ -47,3 +47,16 @@ spec:
             severity: warning
           annotations:
             summary: "NAS: в пуле свободно {{ $value | humanize1024 }}B"
+
+        # CronJob nas-config-backup удалён или приостановлен: настройки TrueNAS больше не уходят в OVH, при потере NAS его придётся
+        # настраивать с нуля. Пропуски и падения существующего CronJob ловят CronJobStale и CronJobLastRunNotSuccessful.
+        # kubectl -n openwrt-backup get cronjob openwrt-backup-nas-config-backup
+        - alert: NasConfigBackupMissing
+          # == 0 drops a suspended CronJob, so absent() covers both cases
+          expr: |
+            absent(kube_cronjob_spec_suspend{namespace="openwrt-backup",cronjob="openwrt-backup-nas-config-backup"} == 0)
+          for: 24h
+          labels:
+            severity: warning
+          annotations:
+            summary: "NAS: выгрузка настроек в OVH отключена"
