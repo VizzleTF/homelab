@@ -13,6 +13,13 @@ homelab-common:
         - secretKey: WIREGUARD_PRIVATE_KEY
           property: wireguard_private_key
 
+  # No backup: gluetun recreates the file on an empty volume.
+  persistentVolumeClaims:
+    - name: gluetun
+      accessModes: [ReadWriteOnce]
+      storageClassName: longhorn
+      size: 100Mi
+
   httpRoutes:
     - name: torrserver
       hostname: torrserver
@@ -65,11 +72,18 @@ homelab-common:
               # Pod CIDR: replies to the gateway and kubelet leave by eth0, not the tunnel.
               - name: FIREWALL_OUTBOUND_SUBNETS
                 value: 10.244.0.0/16
+              # The bundled NordVPN list is from 2024-03 and mostly dead: up to 25
+              # attempts per start. The refreshed one is kept on the gluetun volume.
+              - name: UPDATER_PERIOD
+                value: 1h
               - name: TZ
                 value: Europe/Nicosia
             envFrom:
               - secretRef:
                   name: torrserver-nordvpn
+            volumeMounts:
+              - name: gluetun
+                mountPath: /gluetun
             # Rules of a killed gluetun stay in the pod netns; a leftover one of either
             # family stops the next tunnel with "file exists".
             lifecycle:
@@ -134,3 +148,7 @@ homelab-common:
           emptyDir: {}
           mountPath: /opt/ts
           containers: [torrserver]
+        gluetun:
+          claim: gluetun
+          mountPath: /gluetun
+          containers: [gluetun]   # init container: mounted by its own volumeMounts
