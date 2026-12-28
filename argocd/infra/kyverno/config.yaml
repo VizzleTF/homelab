@@ -1,4 +1,5 @@
 chart: kyverno
 repoURL: https://kyverno.github.io/kyverno
-targetRevision: "3.10.0"
+# rc carries the fix for the fatal webhook map race (kyverno#17463), absent from every stable release
+targetRevision: "3.10.1-rc.2"
 wave: "0"
