@@ -46,16 +46,16 @@ Forgejo is not part of this rebuild: it runs on the ops node, outside the cluste
 | # | Name | Source of inputs |
 |---|---|---|
 | 00 | preflight | DR pack + Vaultwarden + cluster reachable |
-| 01 | network | git (Cilium + Gateway API charts) |
+| 01 | network | git (Cilium, kubelet-csr-approver and Gateway API charts) |
 | 02 | storage | git (local-path-provisioner, Longhorn, snapshot-controller, VolSync charts) |
 | 03 | tls | `01-bootstrap.env` (CF_API_TOKEN), git (cert-manager) |
 | 04 | dns | `01-bootstrap.env` (optional `OPENWRT_PASS`), git (OCI external-dns-openwrt chart and router host from its values); bootstrap Secrets labelled `homelab.dr/bootstrap=true` |
-| 05 | snapshot-fetch | `01-bootstrap.env` (Garage/OVH keys; OVH copies need `OVH_CRYPT_PASSWORD/2`, rclone crypt) — pulls the freshest OpenBao Raft snapshot from S3 if the DR pack copy is older than 7 days |
+| 05 | snapshot-fetch | `01-bootstrap.env` (Garage/OVH keys; OVH copies need `OVH_CRYPT_PASSWORD/2`, rclone crypt) — pulls the freshest OpenBao Raft snapshot from S3 if the DR pack copy is older than a day; S3 unreachable: `SNAPSHOT_MAX_AGE_DAYS=30` keeps the pack copy |
 | 06 | vault-restore | `00-shamir.json.gpg` + `02-vault-raft-snapshot.snap` |
 | 07 | eso | OpenBao now holds everything else; ESO policies and roles from `scripts/openbao-eso-access.sh` |
 | 08 | cnpg | git (CNPG operator chart); Cluster CRs and barman recovery come with ArgoCD |
 | 09 | apps | VolSync restic repositories, one volume per app via `restore-app.sh`; runs before ArgoCD so the PVCs do not exist yet, ArgoCD adopts them |
-| 10 | argocd | Refuses to start while `argocd/apps/{cnpg,immich}/manifests/cluster.yaml` bootstrap with `initdb` (ArgoCD would create empty databases): switch both to `bootstrap.recovery`, merge to main, rerun; `DR_CNPG_EMPTY_OK=1` for a deliberately empty rebuild. Forgejo on the ops node must answer; deletes the bootstrap Secrets so ESO owns them, installs ArgoCD, then ApplicationSets render everything |
+| 10 | argocd | Refuses to start while `argocd/apps/{cnpg,immich,alerse-sync,kauri-sync}/manifests/cluster.yaml` bootstrap with `initdb` (ArgoCD would create empty databases): switch all four to `bootstrap.recovery`, merge to main, rerun; `DR_CNPG_EMPTY_OK=1` for a deliberately empty rebuild. Forgejo on the ops node must answer; deletes the bootstrap Secrets so ESO owns them, installs ArgoCD, then ApplicationSets render everything |
 
 Chart versions are read at run time from git (`chart_version` in `lib/common.sh`): `argocd/infra/<name>/config.yaml` `targetRevision`, and `argocd/standalone/*.yaml` for Gateway API and ArgoCD. DR installs exactly what ArgoCD runs, so Renovate bumps need no second edit here.
 

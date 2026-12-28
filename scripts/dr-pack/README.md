@@ -57,6 +57,6 @@ A new entry is a new `ITEMS` line in `to-bitwarden.sh` plus a row here. Entry 11
 - `gpg` with the DR pack passphrase available (interactive prompt or `GPG_PASSPHRASE` env).
 - `jq`.
 
-If the pack's snapshot is older than 7 days at restore time, phase 05 pulls a fresher one from S3.
+If the pack's snapshot is older than a day at restore time, phase 05 pulls a fresher one from S3.
 
 Alerts `DrPackStale`, `DrPackNeverRan` and `DrPackSuspiciouslySmall` (`argocd/infra/openbao/manifests/vmrule-dr-pack.yaml`) watch only the in-cluster `openbao-dr-pack-offsite` CronJob; a locally built pack has no alert.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase 01 — CNI + Gateway API CRDs + Cilium + LB IPAM + BGP + Cilium Gateways.
+# Phase 01 — CNI + kubelet CSR approver + Gateway API CRDs + Cilium + LB IPAM + BGP + Cilium Gateways.
 
 set -euo pipefail
 # shellcheck source=../lib/common.sh
@@ -25,6 +25,15 @@ helm_apply cilium cilium/cilium kube-system \
 wait_for "cilium DaemonSet Ready" \
   "kubectl -n kube-system rollout status ds/cilium --timeout=120s"
 
+# kubelet serving certs are CSRs (serverTLSBootstrap): unapproved, every
+# kubectl exec/cp/logs in this and later phases fails with a TLS error.
+log_info "installing kubelet-csr-approver"
+helm repo add kubelet-csr-approver https://postfinance.github.io/kubelet-csr-approver >/dev/null 2>&1 || true
+helm repo update kubelet-csr-approver >/dev/null
+helm_apply kubelet-csr-approver kubelet-csr-approver/kubelet-csr-approver kubelet-csr-approver \
+  --version "$(chart_version kubelet-csr-approver)" \
+  -f "$REPO_ROOT/argocd/infra/kubelet-csr-approver/values.yaml"
+
 log_info "applying CiliumLoadBalancerIPPool"
 kubectl apply -f "$REPO_ROOT/argocd/infra/cilium/manifests/cilium-lb-ippool.yaml"
 
@@ -44,6 +53,6 @@ log_info "verifying BGP session established with OpenWrt"
 cilium_pod=$(kubectl -n kube-system get pod -l k8s-app=cilium -o jsonpath='{.items[0].metadata.name}')
 wait_for "BGP peer established" \
   "kubectl -n kube-system exec $cilium_pod -- cilium bgp peers 2>&1 | grep -q established" \
-  60
+  180
 
 log_ok "phase 01 network complete"

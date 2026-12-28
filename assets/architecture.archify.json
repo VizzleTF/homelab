@@ -58,7 +58,7 @@
       "id": "infra",
       "type": "backend",
       "label": "infra-appset",
-      "sublabel": "33 components",
+      "sublabel": "one folder per component",
       "pos": [
         760,
         110
@@ -72,7 +72,7 @@
       "id": "apps",
       "type": "backend",
       "label": "apps-appset",
-      "sublabel": "22 applications",
+      "sublabel": "one folder per app",
       "pos": [
         760,
         250
@@ -100,7 +100,7 @@
       "id": "cf",
       "type": "cloud",
       "label": "Cloudflare",
-      "sublabel": "tunnel · DNS · ACME",
+      "sublabel": "DNS · ACME DNS-01",
       "pos": [
         1080,
         110
@@ -184,10 +184,10 @@
       "variant": "security"
     },
     {
-      "id": "tunnel",
+      "id": "acme",
       "from": "cf",
       "to": "infra",
-      "label": "catch-all tunnel"
+      "label": "wildcard cert"
     },
     {
       "id": "backup",

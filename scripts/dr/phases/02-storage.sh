@@ -15,12 +15,15 @@ helm repo update longhorn piraeus containeroo >/dev/null
 
 # local-path first: OpenBao (phase 06) and every VolSync restic cache (phase 09)
 # bind to StorageClass local-path; without it their PVCs stay Pending.
+log_info "creating namespaces with pod-security enforce=privileged (cluster default is baseline)"
+kubectl apply \
+  -f "$REPO_ROOT/argocd/infra/local-path-provisioner/manifests/namespace.yaml" \
+  -f "$REPO_ROOT/argocd/infra/longhorn/manifests/namespace.yaml"
+
 log_info "installing local-path-provisioner"
 helm_apply local-path-provisioner containeroo/local-path-provisioner local-path-provisioner \
   --version "$(chart_version local-path-provisioner)" \
   -f "$REPO_ROOT/argocd/infra/local-path-provisioner/values.yaml"
-
-kubectl create ns longhorn-system 2>/dev/null || true
 
 log_info "installing Longhorn"
 helm_apply longhorn longhorn/longhorn longhorn-system \

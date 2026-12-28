@@ -52,3 +52,16 @@ spec:
             severity: critical
           annotations:
             summary: "Postgres {{ $labels.namespace }}: бэкап старше 30 часов"
+
+        # Экземпляры кластера скрейпятся, а метрики бэкапа у него нет: CnpgBaseBackupStale
+        # по нему молчит. Проверить sidecar plugin-barman-cloud и ObjectStore.
+        # kubectl -n {{ $labels.namespace }} logs -l cnpg.io/podRole=instance -c plugin-barman-cloud --tail=100
+        - alert: CnpgBackupMetricMissing
+          expr: |
+            count by (namespace) (cnpg_collector_pg_wal_archive_status)
+              unless on (namespace) barman_cloud_cloudnative_pg_io_last_available_backup_timestamp
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Postgres {{ $labels.namespace }}: нет метрики бэкапа"

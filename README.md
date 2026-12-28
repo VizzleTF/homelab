@@ -35,7 +35,7 @@ A single-tenant home cluster: four bare-metal Talos nodes managed by ArgoCD, wit
 | TLS                   | cert-manager + Cloudflare DNS-01        | One wildcard secret in `kube-system`, every Gateway references it    |
 | Storage               | Longhorn + local-path                   | Longhorn is the default class (2 replicas, `Retain`); self-replicating or disposable stores (the shared CNPG cluster, OpenBao Raft, vmsingle) use local-path |
 | Secrets               | OpenBao HA + External Secrets Operator  | MPL 2.0 fork of Vault 1.14.x, API-compatible; KV v2 mount `home`     |
-| Databases             | CloudNativePG                           | Shared PG18 cluster, plus a dedicated Immich cluster for VectorChord |
+| Databases             | CloudNativePG                           | Shared cluster, a dedicated Immich cluster for VectorChord, and one per sync server (alerse-sync, kauri-sync) |
 | GitOps                | ArgoCD                                  | App-of-Apps + two ApplicationSets (infra + apps)                     |
 | Observability         | VictoriaMetrics + VictoriaLogs + Vector | Grafana, Alertmanager into Robusta, Robusta into Telegram            |
 | Policy and security   | Kyverno                                 | Admission policies                                                   |
@@ -119,7 +119,7 @@ Bare-metal hosts run Talos directly (no hypervisor underneath), plus one NixOS b
 |---------------|-------|--------------------------------------------------------|
 | control-plane | 3     | talos-cp-{01,02,03} on 10.11.11.{101,102,103}; 4 cores, 16 GiB each; the control-plane taint is removed, so they run workloads |
 | worker        | 1     | talos-worker-01 on 10.11.11.111; 16 threads, 32 GiB, Intel iGPU for Immich ML |
-| ops node      | 1     | NixOS, outside the cluster: Forgejo, backup timers, watchdog, a second Actions runner (`nodes/ops/`) |
+| ops node      | 1     | NixOS, outside the cluster: Forgejo, backup timers, watchdog, a second Actions runner, and two VMs: Home Assistant (`haos`) and `claude` for agent sessions (`nodes/ops/`) |
 
 Cold storage and backups live off-cluster on a TrueNAS NAS (RAIDZ1), exposed through its built-in S3 service with its own certificate. The S3 region and the backup target are still named `garage`, after the server that ran there before.
 
@@ -169,15 +169,18 @@ Two targets, and neither is a copy of the other: **the NAS** (`s3.example.com`, 
 
 | Layer | What | Where | Schedule | Retention |
 |---|---|---|---|---|
-| PVC data | 14 volumes across 11 apps, one `ReplicationSource` per target | `restic-apps/<name>` on both | NAS nightly 00:10–03:30 UTC; OVH mostly Sundays 01:40–08:00 UTC | NAS 7 daily + 4 weekly; OVH 12 weekly + 6 monthly |
+| PVC data | 13 volumes across 10 apps, one `ReplicationSource` per target | `restic-apps/<name>` on both | NAS nightly 00:10–03:30 UTC; OVH mostly Sundays 01:40–08:00 UTC | NAS 7 daily + 4 weekly; OVH 12 weekly + 6 monthly |
 | Forgejo (ops node) | `forgejo dump` via restic | `restic-apps/forgejo-ops` on both | daily 02:15 node-local time | 7 daily + 4 weekly + 6 monthly |
-| Postgres | cnpg-cluster, immich-cluster, alerse-sync-db and kauri-sync-db, Barman WAL + base backups | `cnpg-backups/`, `alerse-sync-backups/` and `kauri-sync-backups/` on the NAS | continuous WAL, base backup daily | 7d, PITR |
-| Postgres, off-site | `pg_dump -Fc` per database, independent of Barman | `crypt/pg-logical/` (rclone crypt) on OVH | 03:50 UTC | 90d |
+| Forgejo packages | the `homelab-common` chart and app images; without them no Application renders | live on the NAS, `crypt/forgejo-packages/` (rclone crypt) on OVH | daily 03:00 node-local time | mirror |
+| Home Assistant | its own encrypted archive | NAS share `ha_backup`, `crypt/home-assistant/` (rclone crypt) on OVH | daily 04:30 and 05:15 node-local time | NAS last 7, OVH 30d |
+| Postgres | cnpg-cluster, immich-cluster, alerse-sync-db and kauri-sync-db, Barman WAL + base backups | `cnpg-backups/`, `alerse-sync-backups/` and `kauri-sync-backups/` on the NAS; the two sync databases also `crypt/barman/` (rclone crypt) on OVH | continuous WAL, base backup daily | 7d, PITR |
+| Postgres, off-site | `pg_dump -Fc` of authentik, atuin and immich, independent of Barman | `crypt/pg-logical/` (rclone crypt) on OVH | 03:50 UTC | 90d |
 | etcd | `talosctl etcd snapshot` from the ops node | `snapshots/etcd/` on the NAS, `crypt/snapshots/etcd/` (rclone crypt) on OVH | daily 04:15 node-local time | 30d |
 | OpenBao | Raft snapshot over the HTTP API | `snapshots/openbao/` on the NAS, `crypt/snapshots/openbao/` (rclone crypt) on OVH | 02:05 UTC | 90d |
 | DR pack | Shamir keys, root token, Raft snapshot, bootstrap creds in one GPG file | `snapshots/dr-pack/` on both | Sundays 02:40 UTC | last 8 |
 | Terraform state | NAS → OVH mirror | `crypt/terraform-state/` (rclone crypt) on OVH | 08:00 UTC | — |
 | OpenWrt | `sysupgrade -b` of the home router | `config-backups/openwrt/` on the NAS, `crypt/openwrt/` (rclone crypt) on OVH | Sundays 05:30 UTC | 90d |
+| TrueNAS settings | config database and its secret seed | `crypt/truenas/` (rclone crypt) on OVH | Sundays 05:45 UTC | 90d |
 
 Each volume declares `volsync:` in its values; `homelab-common` renders one `ReplicationSource` per target. Restic repository names are cluster-unique (the name is the path under `restic-apps/`). Everything except the immich library uses `copyMethod: Snapshot` (frozen Longhorn snapshot → clone in `longhorn-volsync-clone`); immich uses `Direct`, a full clone does not fit the disks. A weekly `backup-drill` restores one repository into a throwaway namespace, alternating targets, and alerts on failure.
 

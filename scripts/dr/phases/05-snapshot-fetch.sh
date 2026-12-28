@@ -13,9 +13,9 @@ require_kubectl
 load_bootstrap_env
 
 SNAP="$DR_PACK_DIR/02-vault-raft-snapshot.snap"
-MAX_AGE_DAYS="${SNAPSHOT_MAX_AGE_DAYS:-7}"
+MAX_AGE_DAYS="${SNAPSHOT_MAX_AGE_DAYS:-1}"
 
-if [[ -f "$SNAP" ]] && [[ -z "$(find "$SNAP" -mtime "+$MAX_AGE_DAYS" 2>/dev/null)" ]]; then
+if [[ -f "$SNAP" ]] && [[ -z "$(find "$SNAP" -mmin "+$((MAX_AGE_DAYS * 1440))" 2>/dev/null)" ]]; then
   log_skip "DR pack snapshot younger than ${MAX_AGE_DAYS}d — keeping it"
   exit 0
 fi

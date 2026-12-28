@@ -132,10 +132,12 @@ homelab-common:
           args:
             - |
               set -eu
-              # max-delete: a bucket recreated empty must not wipe the only other copy
+              # a bucket recreated empty must not wipe the only other copy; the whole archive
+              # can be under max-delete, so check for an empty source too
               rc=0
               for n in alerse kauri; do
                 echo "[$(date -u)] $n-sync-backups -> ovhcrypt"
+                [ -n "$(rclone lsf "$n:$n-sync-backups")" ] || { echo "source is empty, skipped"; rc=1; continue; }
                 rclone sync --fast-list --max-delete 1000 --stats=1m --stats-one-line \
                   "$n:$n-sync-backups" "ovhcrypt:barman/$n-sync-backups" || rc=1
               done

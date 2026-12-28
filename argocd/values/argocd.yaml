@@ -227,8 +227,9 @@ homelab-common:
     enabled: true
     # Standalone Application: argocd/values/infra.yaml does not reach it.
     lanEgressDeny: true
-    # Forgejo on the ops node: git over ssh and the helm registry.
-    lanEgress: [10.11.11.153/32]
+    # Forgejo on the ops node: git over ssh and the helm registry. NAS: the git mirror
+    # that root reads when Forgejo is down (obsidian 113 Backups/Forgejo Recovery.md, S5).
+    lanEgress: [10.11.11.153/32, 10.11.12.237/32]
     allow:
       # application-controller metrics, manifests/vmservicescrape-argocd.yaml in victoria-metrics-k8s-stack
       - namespaces: [victoria-metrics]

@@ -16,9 +16,11 @@ helm repo update openbao openbao-autounseal >/dev/null
 kubectl create ns openbao 2>/dev/null || true
 
 log_info "installing OpenBao (will start sealed/uninitialized)"
+# --wait=false overrides helm_apply: the pods turn Ready only after the unseal below
 helm_apply openbao openbao/openbao openbao \
   --version "$(chart_version openbao)" \
-  -f "$REPO_ROOT/argocd/infra/openbao/values.yaml"
+  -f "$REPO_ROOT/argocd/infra/openbao/values.yaml" \
+  --wait=false
 
 wait_for "openbao-0 Running" \
   "kubectl -n openbao get pod openbao-0 -o jsonpath='{.status.phase}' | grep -q Running" \
@@ -44,7 +46,10 @@ K2=$(jq -r '.unseal_keys_b64[2]' "$tmp")
 export BAO_TOKEN
 BAO_TOKEN=$(jq -r '.root_token' "$tmp")
 
-is_initialized=$(kubectl -n openbao exec openbao-0 -- bao status -format=json 2>/dev/null | jq -r '.initialized // false')
+# `bao status` exits 2 while sealed, which pipefail would turn into an abort
+bao_status() { kubectl -n openbao exec openbao-0 -- bao status -format=json 2>/dev/null || true; }
+wait_for "openbao-0 API answers" "bao_status | jq -e 'has(\"initialized\")'" 120
+is_initialized=$(bao_status | jq -r '.initialized')
 
 if [[ "$is_initialized" = "false" ]]; then
   log_warn "OpenBao reports uninitialized — Raft will be empty, restoring from snapshot will populate it"
@@ -77,6 +82,12 @@ done
 wait_for "openbao-0 unsealed" \
   "kubectl -n openbao exec openbao-0 -- bao status -format=json 2>/dev/null | jq -re '.sealed == false'" \
   120
+
+# A rerun after a failure between init and restore finds an initialized, unsealed
+# and empty OpenBao: only the restored snapshot knows the DR-pack root token.
+(wait_for "DR-pack root token accepted" "bao_exec bao token lookup" 60) \
+  || die "openbao-0 runs without the restored snapshot. Wipe it and rerun this phase:
+    kubectl -n openbao delete sts openbao && kubectl -n openbao delete pvc --all"
 
 # Keys as k8s Secrets for the autounseal controller (future pod restarts).
 log_info "creating openbao-keys + openbao-root-token Secrets"
