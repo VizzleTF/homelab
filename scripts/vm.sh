@@ -2,10 +2,10 @@
 # Query the VictoriaMetrics stack (namespace victoria-metrics); subcommands in usage().
 # Skill: managing-monitoring (with the Alert→Memory triage matrix in its reference.md).
 #
-# Calls each component's HTTP API via `kubectl exec wget` (logsql and silence
-# delete: apiserver service proxy), jq parses locally, no port-forward. Pod
-# lookup filters status.phase=Running: the default selector returns stale
-# Succeeded pods of rotated replicas first.
+# Reads go through the apiserver service proxy: the claude-vm account may `get`
+# exactly these services and has no pods/exec. Creating a silence execs wget in the
+# pod. jq parses locally, no port-forward. Pod lookup filters status.phase=Running:
+# the default selector returns stale Succeeded pods of rotated replicas first.
 set -euo pipefail
 
 VM_NS="${VM_NS:-victoria-metrics}"
@@ -14,6 +14,9 @@ AM_CONTAINER="${AM_CONTAINER:-alertmanager}"
 VL_NS="${VL_NS:-victoria-logs}"
 VL_SVC="${VL_SVC:-victoria-logs-server:9428}"
 AM_SVC="${AM_SVC:-vmalertmanager-victoria-metrics-k8s-stack:9093}"
+VMSINGLE_SVC="${VMSINGLE_SVC:-vmsingle-victoria-metrics-k8s-stack:8428}"
+VMAGENT_SVC="${VMAGENT_SVC:-vmagent-victoria-metrics-k8s-stack:8429}"
+VMALERT_SVC="${VMALERT_SVC:-vmalert-victoria-metrics-k8s-stack:8080}"
 
 usage() {
   cat >&2 <<EOF
@@ -34,6 +37,9 @@ Env:
   VM_NS          VictoriaMetrics namespace (default: $VM_NS)
   AM_POD         Alertmanager pod (default: $AM_POD)
   AM_CONTAINER   Alertmanager container (default: $AM_CONTAINER)
+  VMSINGLE_SVC   vmsingle service:port (default: $VMSINGLE_SVC)
+  VMAGENT_SVC    vmagent service:port (default: $VMAGENT_SVC)
+  VMALERT_SVC    vmalert service:port (default: $VMALERT_SVC)
   VL_NS          VictoriaLogs namespace (default: $VL_NS)
   VL_SVC         VictoriaLogs service:port (default: $VL_SVC)
   AM_SVC         Alertmanager service:port (default: $AM_SVC)
@@ -70,6 +76,11 @@ pod_for() {
   printf '%s' "$out"
 }
 
+# svc_get <service:port> <path?query> → body of a GET through the apiserver service proxy
+svc_get() {
+  kubectl get --request-timeout=60s --raw "/api/v1/namespaces/$VM_NS/services/$1/proxy$2"
+}
+
 cmd_status() {
   require kubectl
   require jq
@@ -86,21 +97,16 @@ cmd_status() {
   kubectl -n "$VM_NS" get pvc --no-headers 2>/dev/null \
     | awk '{printf "  %-50s  %-6s  %-10s  %s\n", $1, $2, $3, $4}'
 
-  local vmsingle vmagent vmalert
-  vmsingle=$(pod_for vmsingle)
-  vmagent=$(pod_for vmagent)
-  vmalert=$(pod_for vmalert)
-
   echo
   echo "=== VMSingle ==="
-  kubectl -n "$VM_NS" exec "$vmsingle" -- wget -qO- 'http://127.0.0.1:8428/-/healthy' 2>/dev/null \
+  svc_get "$VMSINGLE_SVC" /-/healthy \
     | sed 's/^/  /'
-  kubectl -n "$VM_NS" exec "$vmsingle" -- wget -qO- 'http://127.0.0.1:8428/api/v1/status/tsdb?topN=5' 2>/dev/null \
+  svc_get "$VMSINGLE_SVC" '/api/v1/status/tsdb?topN=5' \
     | jq -r '"  Top metrics by series:", (.data.seriesCountByMetricName // [] | .[:5][] | "    \(.name): \(.value)")'
 
   echo
   echo "=== VMAgent targets ==="
-  kubectl -n "$VM_NS" exec "$vmagent" -c vmagent -- wget -qO- 'http://127.0.0.1:8429/api/v1/targets' 2>/dev/null \
+  svc_get "$VMAGENT_SVC" /api/v1/targets \
     | jq -r '.data.activeTargets // [] | map(select(.health != "up")) as $down
       | "  Targets: \(length) total | \(length - ($down | length)) up | \($down | length) down",
         if ($down | length) > 0 then "  DOWN:" else empty end,
@@ -108,18 +114,15 @@ cmd_status() {
 
   echo
   echo "=== VMAlert ==="
-  kubectl -n "$VM_NS" exec "$vmalert" -c vmalert -- \
-    wget -qO- 'http://vmalert-victoria-metrics-k8s-stack.victoria-metrics.svc:8080/api/v1/alerts' 2>/dev/null \
+  svc_get "$VMALERT_SVC" /api/v1/alerts \
     | jq -r '.data.alerts // [] | "  Alerts: \(length) total | \(map(select(.state == "firing")) | length) firing | \(map(select(.state == "pending")) | length) pending"'
 }
 
 cmd_alerts() {
   require kubectl
   require jq
-  local vmalert; vmalert=$(pod_for vmalert)
 
-  kubectl -n "$VM_NS" exec "$vmalert" -c vmalert -- \
-    wget -qO- 'http://vmalert-victoria-metrics-k8s-stack.victoria-metrics.svc:8080/api/v1/alerts' 2>/dev/null \
+  svc_get "$VMALERT_SVC" /api/v1/alerts \
     | jq -r '
       def sorted: sort_by([({critical: 0, warning: 1, info: 2}[.labels.severity // "z"] // 9), (.name // "")]);
       (.data.alerts // []) as $all
@@ -136,9 +139,8 @@ cmd_alerts() {
 
 # vm_get <path?query> → raw JSON from vmsingle's HTTP API
 vm_get() {
-  local vmsingle; vmsingle=$(pod_for vmsingle)
-  kubectl -n "$VM_NS" exec "$vmsingle" -- wget -T 60 -qO- "http://127.0.0.1:8428$1" \
-    || { echo "vmsingle rejected query (bad PromQL?)" >&2; exit 1; }
+  svc_get "$VMSINGLE_SVC" "$1" \
+    || { echo "vmsingle query failed, see the error above" >&2; exit 1; }
 }
 
 # print_series <limit> <raw> — format /api/v1/query{,_range} JSON from stdin.
@@ -226,9 +228,7 @@ cmd_rules() {
   local errors_only="${1:-}"
   require kubectl
   require jq
-  local vmalert; vmalert=$(pod_for vmalert)
-  kubectl -n "$VM_NS" exec "$vmalert" -c vmalert -- \
-    wget -qO- 'http://vmalert-victoria-metrics-k8s-stack.victoria-metrics.svc:8080/api/v1/rules' 2>/dev/null \
+  svc_get "$VMALERT_SVC" /api/v1/rules \
     | jq -r --arg mode "$errors_only" '(.data.groups // []) as $g
       | [$g[] | .name as $gn | .rules[]? | select((.lastError // "") != "") | {g: ($gn // "?"), r: (.name // "?"), e: .lastError[:120]}] as $errs
       | "Groups: \($g | length) | Rules: \([$g[].rules[]?] | length) | Errors: \($errs | length)",
@@ -242,9 +242,7 @@ cmd_targets() {
   local filter="${1:-}"
   require kubectl
   require jq
-  local vmagent; vmagent=$(pod_for vmagent)
-  kubectl -n "$VM_NS" exec "$vmagent" -c vmagent -- \
-    wget -qO- 'http://127.0.0.1:8429/api/v1/targets' 2>/dev/null \
+  svc_get "$VMAGENT_SVC" /api/v1/targets \
     | jq -r --arg f "$filter" '(.data.activeTargets // [])
       | map(select(($f == "") or ((.labels.job // "") | ascii_downcase | contains($f | ascii_downcase)))) as $t
       | ($t | map(select(.health == "up"))) as $up

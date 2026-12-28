@@ -23,6 +23,48 @@ rules:
   - apiGroups: [argoproj.io]
     resources: [applications, applicationsets, appprojects]
     verbs: [get, list, watch]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters, backups, scheduledbackups, databases, poolers]
+    verbs: [get, list, watch]
+  - apiGroups: [barmancloud.cnpg.io]
+    resources: [objectstores]
+    verbs: [get, list, watch]
+  - apiGroups: [volsync.backube]
+    resources: [replicationsources, replicationdestinations]
+    verbs: [get, list, watch]
+  - apiGroups: [longhorn.io]
+    resources: [volumes, replicas, engines, nodes, settings, recurringjobs, snapshots]
+    verbs: [get, list, watch]
+---
+# scripts/vm.sh reads metrics, rules and targets through the apiserver service proxy.
+# `get` is the narrowest verb that reaches them; the name includes the port.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: claude-vm-metrics
+  namespace: victoria-metrics
+rules:
+  - apiGroups: [""]
+    resources: [services/proxy]
+    resourceNames:
+      - vmsingle-victoria-metrics-k8s-stack:8428
+      - vmagent-victoria-metrics-k8s-stack:8429
+      - vmalert-victoria-metrics-k8s-stack:8080
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: claude-vm-metrics
+  namespace: victoria-metrics
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: claude-vm-metrics
+subjects:
+  - kind: ServiceAccount
+    name: claude-vm
+    namespace: claude-vm
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
