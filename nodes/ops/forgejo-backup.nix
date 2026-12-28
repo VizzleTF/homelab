@@ -145,7 +145,9 @@
       RCLONE_CONFIG_PACKAGES_SECRET_ACCESS_KEY=$(cat /var/lib/secrets/forgejo/MINIO_SECRET_ACCESS_KEY)
       export RCLONE_CONFIG_PACKAGES_ACCESS_KEY_ID RCLONE_CONFIG_PACKAGES_SECRET_ACCESS_KEY
 
-      # max-delete: a bucket recreated empty must not wipe the only other copy
+      # a bucket recreated empty must not wipe the only other copy; the whole bucket
+      # can be under max-delete, so check for an empty source too
+      [ -n "$(rclone lsf packages:forgejo-packages)" ] || { echo "source is empty, not mirrored"; exit 1; }
       rclone sync --fast-list --max-delete 200 packages:forgejo-packages ovhcrypt:forgejo-packages
       ok=1
       ts=$(date +%s)
