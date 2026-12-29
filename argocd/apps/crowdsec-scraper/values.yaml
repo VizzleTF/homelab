@@ -85,7 +85,7 @@ homelab-common:
         - name: netbird
           image:
             repository: netbirdio/netbird
-            tag: "0.86.0"
+            tag: "0.86.1"
           securityContext:
             capabilities:
               add:
