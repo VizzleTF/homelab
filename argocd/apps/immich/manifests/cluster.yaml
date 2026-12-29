@@ -65,7 +65,9 @@ spec:
         name: immich
         passwordSecret:
           name: immich-main-user-credentials
-        superuser: false
+        # Immich updates vchord itself on start; without superuser it drops the search
+        # indexes, fails and does not start after an image bump
+        superuser: true
   monitoring:
     disableDefaultQueries: false
     tls:
