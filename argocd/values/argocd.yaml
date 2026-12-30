@@ -153,6 +153,7 @@ notifications:
         alertmanager:
           method: POST
           body: |
+            {{- $name := .app.metadata.name -}}
             {{- $op := .app.status.operationState -}}
             {{- /* nil when the sync failed before it started */ -}}
             {{- $res := $op.syncResult | default dict -}}
@@ -175,6 +176,18 @@ notifications:
             {{- range $r := $res.resources -}}
             {{- if and $r.message (or (eq (toString $r.status) "SyncFailed") (has (toString $r.hookPhase) (list "Failed" "Error"))) (not (contains $r.message $reason)) -}}
             {{- $reason = printf "%s\n%s/%s: %s" $reason $r.kind $r.name $r.message -}}
+            {{- end -}}
+            {{- end -}}
+            {{- end -}}
+            {{- /* old -> new version of each chart, against the last history entry with other revisions */ -}}
+            {{- $prev := dict -}}
+            {{- range $h := .app.status.history -}}
+            {{- if or $failed (ne (toJson $h.revisions) (toJson $res.revisions)) }}{{ $prev = $h }}{{ end -}}
+            {{- end -}}
+            {{- range $s := $res.sources -}}
+            {{- range $p := $prev.sources -}}
+            {{- if and (eq $p.repoURL $s.repoURL) (eq (toString $p.chart) (toString $s.chart)) (ne $p.targetRevision $s.targetRevision) -}}
+            {{- $text = printf "%s · %s%s → %s" $text (ternary "" (printf "%s " $s.chart) (or (not $s.chart) (eq $s.chart $name))) $p.targetRevision $s.targetRevision -}}
             {{- end -}}
             {{- end -}}
             {{- end -}}
