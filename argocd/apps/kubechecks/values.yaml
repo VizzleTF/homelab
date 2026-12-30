@@ -70,7 +70,7 @@ homelab-common:
           image:
             # Built by the CI of git.example.com/vizzle/kubechecks, linux/amd64.
             repository: git.example.com/vizzle/kubechecks
-            tag: "4fc915884f0dfc601897900c33d3a1d28451b7c2@sha256:2490ab387906659c573886b7c52ce5328eee4380d57381ffbbc1f2791f99414a"
+            tag: "85fd94912e542e79bdf040f1236975c262b7868b@sha256:32eadabd25bf012543b8519ffa44defcd70bf872087c6e9309f3e3d23297b8ef"
           args: [controller]
           ports:
             - name: http
