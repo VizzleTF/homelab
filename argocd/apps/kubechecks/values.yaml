@@ -1,0 +1,105 @@
+# Comments on each homelab PR with the diff against the live cluster. Informational:
+# argocd-diff stays the merge gate. Plan: obsidian 116 Plans/kubechecks.md.
+homelab-common:
+  networkPolicy:
+    enabled: true
+    lanEgressDeny: true
+    lanEgress: [10.11.11.153/32]  # git.example.com
+
+  externalSecrets:
+    - name: kubechecks-app
+      vaultPath: kubechecks/app
+      data:
+        # token `kubechecks` of the ArgoCD account `mcp`
+        - secretKey: KUBECHECKS_ARGOCD_API_TOKEN
+          property: argocd_token
+        - secretKey: KUBECHECKS_VCS_TOKEN
+          property: forgejo_token
+        - secretKey: KUBECHECKS_WEBHOOK_SECRET
+          property: webhook_secret
+
+  httpRoutes:
+    - name: kubechecks
+      hostname: kubechecks
+      service:
+        name: kubechecks
+        port: 8080
+
+  configMaps:
+    - name: kubechecks
+      data:
+        KUBECHECKS_VCS_TYPE: gitea
+        KUBECHECKS_VCS_BASE_URL: https://git.example.com
+        KUBECHECKS_ARGOCD_API_SERVER_ADDR: argocd-server.argocd.svc.cluster.local:443
+        # the certificate is for *.example.com
+        KUBECHECKS_ARGOCD_API_INSECURE: "true"
+        KUBECHECKS_ARGOCD_REPOSITORY_ENDPOINT: argocd-repo-server.argocd.svc.cluster.local:8081
+        # repo-server renders two apps at a time (reposerver.parallelism.limit)
+        KUBECHECKS_MAX_CONCURRENT_CHECKS: "2"
+        # kubeconform and pluto already run in CI
+        KUBECHECKS_ENABLE_KUBECONFORM: "false"
+        KUBECHECKS_ENABLE_PREUPGRADE: "false"
+
+  rbac:
+    - serviceAccount:
+        name: kubechecks
+        create: true
+      clusterRole:
+        name: kubechecks
+        rules:
+          - apiGroups: [argoproj.io]
+            resources: [applications, applicationsets, appprojects]
+            verbs: [get, list, watch]
+
+  workloads:
+    - name: kubechecks
+      pod:
+        serviceAccountName: kubechecks
+        automountServiceAccountToken: true  # watches Applications
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 65532
+          runAsGroup: 65532
+          seccompProfile:
+            type: RuntimeDefault
+        volumes:
+          - name: tmp
+            emptyDir: {}
+      containers:
+        - name: kubechecks
+          image:
+            # Built by the CI of git.example.com/vizzle/kubechecks, linux/amd64.
+            repository: git.example.com/vizzle/kubechecks
+            tag: "3ea27905ae3077caa818177cadcc0f216a9909ae@sha256:f0dd5790d7dcd5c20ec702e32dbc42a1ad2b13d25ca8e9e6a4ef050e48270f62"
+          args: [controller]
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: kubechecks-app
+            - configMapRef:
+                name: kubechecks
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /live
+              port: http
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 1Gi

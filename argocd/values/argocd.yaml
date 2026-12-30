@@ -47,7 +47,6 @@ configs:
     # 2026-10). Pushes arrive via the Forgejo webhook; selfHeal ignores this timer.
     timeout.reconciliation: 600s
     accounts.mcp: apiKey
-    accounts.kubechecks: apiKey
     # resource.exclusions: keep the chart default; add entries via
     # resourceExclusionsAdditional, never override it.
     oidc.config: |
@@ -115,7 +114,6 @@ configs:
     policy.csv: |
       g, ArgoCD Admins, role:admin
       g, mcp, role:admin
-      g, kubechecks, role:readonly
 
 dex:
   enabled: false
