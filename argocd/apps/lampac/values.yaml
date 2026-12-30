@@ -1,21 +1,14 @@
 homelab-common:
   networkPolicy:
     enabled: true
-    allow:
-      - namespaces: [keda]
-        ports: [9118]
 
   httpRoutes:
-    # `service:` is ignored while kedaColdStartLoadingPage is set. The backendRef
-    # needs the ReferenceGrant in argocd/infra/keda-add-ons-http/manifests/referencegrant.yaml.
     - name: lampac
       hostname: lampac
       gateway: internal
-      kedaColdStartLoadingPage: true
       service:
-        name: keda-add-ons-http-interceptor-proxy
-        namespace: keda
-        port: 8080
+        name: lampac
+        port: 9118
 
   configMaps:
     # gst: browsers cannot decode the AC3/E-AC3 audio of most torrents; lampac
@@ -83,7 +76,9 @@ homelab-common:
           lampainit_invc.first_initiale = function firstinitiale() {};
 
   workloads:
-    - name: lampac                  # no replicas: KEDA scales 0..1
+    - name: lampac
+      spec:
+        replicas: 1
       pod:
         # Keep: the live template still has the unowned alias serviceAccount: lampac;
         # without this the apiserver restores it and cold starts fail on the pruned SA.

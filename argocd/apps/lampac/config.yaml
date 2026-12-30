@@ -1,9 +1,2 @@
 homelabOnly: true
 wave: "2"
-extraManifests: true
-# KEDA owns the replica count.
-ignoreDiff: |
-  - group: apps
-    kind: Deployment
-    jsonPointers:
-      - /spec/replicas
