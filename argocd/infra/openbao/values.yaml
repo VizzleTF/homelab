@@ -13,7 +13,10 @@ server:
       memory: 540Mi
       cpu: 500m
 
+  # The default exec probe starts the `bao` CLI every 5s in each pod.
+  # A sealed node still fails: sys/health answers 503.
   readinessProbe:
+    path: /v1/sys/health?standbyok=true
     timeoutSeconds: 5
 
   extraEnvironmentVars:
