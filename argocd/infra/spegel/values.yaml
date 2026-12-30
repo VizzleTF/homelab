@@ -17,7 +17,6 @@ resources:
     memory: 256Mi
 
 homelab-common:
-  # No VMServiceScrape reads its metrics, so victoria-metrics gets no allow.
   networkPolicy:
     enabled: true
     allow:
@@ -25,3 +24,5 @@ homelab-common:
       # another node sees the node IP (remote-node).
       - entities: [remote-node]
         ports: [5000]
+      - namespaces: [victoria-metrics]
+        ports: [9090]

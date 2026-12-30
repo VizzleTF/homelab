@@ -1,0 +1,19 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMServiceScrape
+metadata:
+  name: spegel
+  namespace: victoria-metrics
+spec:
+  namespaceSelector:
+    matchNames:
+      - spegel
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: spegel
+      app.kubernetes.io/component: metrics
+  endpoints:
+    - port: metrics
+      interval: 60s
+      relabelConfigs:
+        - sourceLabels: [__meta_kubernetes_pod_node_name]
+          targetLabel: node
