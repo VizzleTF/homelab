@@ -7,7 +7,7 @@ metadata:
   annotations:
     helm.sh/resource-policy: keep
 spec:
-  instances: 3
+  instances: 2
   # Majors automerge too: a major bump runs an offline in-place pg_upgrade.
   # renovate: datasource=docker depName=ghcr.io/cloudnative-pg/postgresql
   imageName: "ghcr.io/cloudnative-pg/postgresql:19.0-standard-bookworm"
@@ -18,7 +18,7 @@ spec:
   # Keeps the cnpg-cluster-superuser secret; the default is false.
   enableSuperuserAccess: true
 
-  # local-path: replication already keeps three copies. Node lost → destroy that
+  # local-path: replication already keeps two copies. Node lost → destroy that
   # instance, CNPG rebuilds it from the primary.
   storage:
     size: "5Gi"
