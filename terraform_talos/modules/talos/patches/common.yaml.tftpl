@@ -26,7 +26,7 @@ config:
     nodefs.available: 5%
   # Without an age limit unused images pile up until the disk threshold (345 GB on
   # talos-worker-01). The age counter restarts with the kubelet.
-  imageMaximumGCAge: 168h
+  imageMaximumGCAge: 24h
 ---
 # Longhorn data dir: a user volume reaches the kubelet without extraMount
 # (none in v1.14 documents, siderolabs/talos#14365). Directory on EPHEMERAL.
