@@ -47,6 +47,7 @@ configs:
     # 2026-10). Pushes arrive via the Forgejo webhook; selfHeal ignores this timer.
     timeout.reconciliation: 600s
     accounts.mcp: apiKey
+    accounts.kubechecks: apiKey
     # resource.exclusions: keep the chart default; add entries via
     # resourceExclusionsAdditional, never override it.
     oidc.config: |
@@ -114,9 +115,37 @@ configs:
     policy.csv: |
       g, ArgoCD Admins, role:admin
       g, mcp, role:admin
+      g, kubechecks, role:readonly
 
 dex:
   enabled: false
+
+# kubechecks reads settings and repository credentials here and passes them to
+# repo-server. Secrets include server.secretkey, so its pod counts as an ArgoCD admin.
+# In this file because AppProject applications may not write to argocd.
+extraObjects:
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata:
+      name: kubechecks
+      namespace: argocd
+    rules:
+      - apiGroups: [""]
+        resources: [configmaps, secrets]
+        verbs: [get, list, watch]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata:
+      name: kubechecks
+      namespace: argocd
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: kubechecks
+    subjects:
+      - kind: ServiceAccount
+        name: kubechecks
+        namespace: kubechecks
 
 global:
   domain: argocd.example.com
@@ -267,6 +296,9 @@ homelab-common:
       # application-controller metrics, manifests/vmservicescrape-argocd.yaml in victoria-metrics-k8s-stack
       - namespaces: [victoria-metrics]
         ports: [8082]
+      # renders PR branches and the live state for its diff comments
+      - namespaces: [kubechecks]
+        ports: [8080, 8081]
 
   certificates:
     - name: argocd-server-tls
