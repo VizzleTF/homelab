@@ -102,8 +102,8 @@ Each component declares a `wave:` in `argocd/{infra,apps}/*/config.yaml`: the de
 | **-5**  | cilium, cert-manager |
 | **-4**  | longhorn, openbao, snapshot-controller, local-path-provisioner |
 | **-3**  | kubelet-csr-approver, metrics-server, spegel, volsync |
-| **-2**  | external-secrets, cnpg-operator, keda, external-dns-openwrt, victoria-metrics-k8s-stack |
-| **-1**  | cnpg-barman-plugin, intel-device-plugins-operator, keda-add-ons-http, tuppr, victoria-logs |
+| **-2**  | external-secrets, cnpg-operator, external-dns-openwrt, victoria-metrics-k8s-stack |
+| **-1**  | cnpg-barman-plugin, intel-device-plugins-operator, tuppr, victoria-logs |
 | **0**   | claude-vm, intel-device-plugins-gpu, kyverno, reloader, smartctl-exporter, tfstate-mirror, x509-certificate-exporter |
 | **1**   | cnpg (shared cluster), valkey, openbao-autounseal, kyverno-policies, backup-drill |
 | **2**   | renovate; apps: alerse-site, alerse-sync, asf, atuin, authentik, cleanbot, immich, kauri-sync, lampac, may, may-mcp, netbird-mcp, obsidian-livesync, opencloud, rss-to-telegram-bot, torrserver, trek, vaultwarden |

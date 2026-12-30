@@ -23,7 +23,6 @@ spec:
     - {namespace: '!cnpg-system', server: '*'}
     - {namespace: '!external-dns*', server: '*'}
     - {namespace: '!external-secrets-system', server: '*'}
-    - {namespace: '!keda', server: '*'}
     - {namespace: '!kubelet-csr-approver', server: '*'}
     - {namespace: '!kyverno', server: '*'}
     - {namespace: '!local-path-provisioner', server: '*'}

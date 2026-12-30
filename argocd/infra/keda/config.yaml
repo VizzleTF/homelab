@@ -1,4 +1,0 @@
-chart: keda
-repoURL: https://kedacore.github.io/charts
-targetRevision: "2.21.2"
-wave: "-2"

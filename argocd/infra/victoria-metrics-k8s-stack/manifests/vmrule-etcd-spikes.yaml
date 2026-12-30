@@ -10,7 +10,7 @@ spec:
     - name: etcd-spikes
       rules:
         # Каждая смена лидера останавливает запись в API на секунды. Контроллеры
-        # с lease (Longhorn CSI, barman plugin, CNPG, KEDA, Kyverno) в этот
+        # с lease (Longhorn CSI, barman plugin, CNPG, Kyverno) в этот
         # момент теряют lease и перезапускаются. Причина обычно в спайке fsync:
         # смотреть EtcdFsyncLatencySpike и дашборд etcd в Grafana.
         - alert: EtcdLeaderChangesFrequent

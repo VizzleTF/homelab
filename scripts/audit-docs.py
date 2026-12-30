@@ -159,7 +159,7 @@ for kind in ("apps", "infra"):
 LEGACY_SELECTOR_ALLOWED = {
     ("atuin", "atuin"), ("crowdsec-scraper", "scraper"), ("may", "may"),
     ("netbird", "peer"), ("netbird", "peer-2"), ("opencloud", "opencloud"),
-    ("valkey", "valkey"), ("keda-add-ons-http", "loading-proxy"),
+    ("valkey", "valkey"),
 }
 # 9. volsync[].name is the restic repository path: it must be unique across
 # the whole cluster, not just the namespace (a collision mixes two volumes'
