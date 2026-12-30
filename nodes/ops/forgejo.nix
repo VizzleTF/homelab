@@ -116,7 +116,7 @@
 
       # argocd.example.com is a LAN IP, blocked by "external"; without it ArgoCD
       # only polls (10 min).
-      webhook.ALLOWED_HOST_LIST = "external,argocd.example.com";
+      webhook.ALLOWED_HOST_LIST = "external,argocd.example.com,kubechecks.example.com";
 
       metrics.ENABLED = true;
       log.LEVEL = "Info";
