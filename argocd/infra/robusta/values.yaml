@@ -64,19 +64,10 @@ sinksConfig:
         exclude:
           - severity: DEBUG
 
-# Notifications come from VMRules through Alertmanager only, so inhibit_rules and
-# silences (tuppr upgrades, ArgoCD rollouts) cover them; Robusta enriches and delivers.
-# Its kubewatch notifications bypass Alertmanager and are disabled below.
+# Alertmanager sends alerts to Telegram itself (victoria-metrics-k8s-stack/values.yaml):
+# Robusta does not escape Markdown, and Telegram rejected alerts with an unpaired "_".
+# Robusta only deletes evicted pods. Its kubewatch notifications are disabled below.
 customPlaybooks:
-
-  # Replaces DefaultPrometheusAlertEnricher: same message without the
-  # "Alert labels.txt" attachment. Without any enricher the alert sends nothing.
-  - name: "MinimalPrometheusAlertEnricher"
-    triggers:
-      - on_prometheus_alert:
-          status: "all"
-    actions:
-      - minimal_default_enricher: {}
 
   # Housekeeping only, no message (KubeNodeEviction is off as noise).
   - name: "DeleteEvictedPods"
@@ -93,7 +84,7 @@ customPlaybooks:
   # Failed Jobs: KubeJobFailed (VMRule) + the built-in job enrichers of on_prometheus_alert.
 
 # KRR/Maintenance send to robusta_ui_sink (absent here) and only leave completed
-# jobs; DefaultPrometheusAlertEnricher is replaced above. The kubewatch ones duplicate
+# jobs; no alerts reach DefaultPrometheusAlertEnricher. The kubewatch ones duplicate
 # KubePodCrashLooping, KubeContainerWaiting, KubeContainerOOMKilled outside Alertmanager.
 disabledPlaybooks:
   - WeeklyKRRScan

@@ -7,15 +7,13 @@ spec:
   groups:
     - name: robusta
       rules:
-        # Robusta Runner не отвечает 5 минут: остальные алерты не доставляются.
-        # Этот алерт идёт в telegram-direct (route в victoria-metrics-k8s-stack/values.yaml),
-        # мимо Robusta.
+        # Алерты Alertmanager шлёт в Telegram сам, Robusta только удаляет evicted-поды.
         - alert: RobustaRunnerDown
           expr: absent(up{job=~".*robusta-runner.*"}) == 1 or up{job=~".*robusta-runner.*"} == 0
           for: 5m
           labels:
-            severity: critical
+            severity: warning
           annotations:
-            summary: "Robusta не работает, алерты не доставляются"
+            summary: "Robusta не работает, evicted-поды не удаляются"
 
         # Без PlaybookErrors / DiscoveryErrors: ложные срабатывания на transient'ах.

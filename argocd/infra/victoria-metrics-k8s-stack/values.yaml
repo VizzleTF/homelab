@@ -468,7 +468,6 @@ homelab-common:
       templateData:
         client-secret: "{{ .client_secret }}"
 
-    # Alerts about the Robusta delivery path itself must bypass it (telegram-direct)
     - name: alertmanager-config
       vaultPath: shared/telegram
       data:
@@ -489,7 +488,7 @@ homelab-common:
               group_wait: 30s
               group_interval: 5m
               repeat_interval: 12h
-              receiver: 'robusta'
+              receiver: 'telegram'
               routes:
                 # ArgoCD sync feed (argocd/values/argocd.yaml notifications), one line per sync
                 # and the error text of a failed one.
@@ -506,9 +505,6 @@ homelab-common:
                   group_wait: 0s
                   group_interval: 1m
                   repeat_interval: 1m
-                - matchers:
-                    - alertname=~"RobustaRunnerDown|AlertmanagerNotificationsFailing"
-                  receiver: 'telegram-direct'
                 # Inhibition sources only: ClusterUpgradeInProgress (tuppr VMRule),
                 # AppRolloutInProgress / InfraRolloutInProgress (vmrule-argocd.yaml)
                 - matchers:
@@ -612,10 +608,32 @@ homelab-common:
 
             receivers:
               - name: 'null'
-              - name: 'robusta'
-                webhook_configs:
-                  - url: http://robusta-runner.robusta.svc.cluster.local/api/alerts
+              - name: 'telegram'
+                telegram_configs:
+                  - bot_token: '{{ .bot_token }}'
+                    chat_id: 0000000000
                     send_resolved: true
+                    parse_mode: HTML
+                    # Escapes only what Telegram asks for (&, <, >): the default escaping also turns quotes
+                    # into &#34;. Chart descriptions are cut to the first sentence, without the empty
+                    # "on cluster" and long fractions. The caps keep the text under 4096 characters:
+                    # Alertmanager replaces a longer one with an error message.
+                    message: |-
+                      {{ `{{- define "tg.esc" }}{{ reReplaceAll ">" "&gt;" (reReplaceAll "<" "&lt;" (reReplaceAll "&" "&amp;" .)) | safeHtml }}{{ end }}
+                      {{- define "tg.alert" }}
+                      {{- $s := reReplaceAll "(\\d\\.\\d{2})\\d{3,}" "$1" (reReplaceAll "\\s+" " " .Annotations.summary) }}
+                      {{- template "tg.esc" (reReplaceAll "^(.{150}).+" "$1…" $s) }}
+                      {{- with .Annotations.description }}
+                      {{- $d := reReplaceAll "(\\d\\.\\d{2})\\d{3,}" "$1" (reReplaceAll "(?i) on cluster *[a-z0-9-]*" "" (reReplaceAll "\\s+" " " .)) }}
+                      {{- $d = reReplaceAll "^(.*?[\\w%)\"]{2}\\.) [^( ].*$" "$1" $d }}
+                      {{- "\n" }}{{ template "tg.esc" (reReplaceAll "^(.{180}).+" "$1…" $d) }}
+                      {{- end }}
+                      {{- "\n" }}
+                      {{- end }}
+                      {{- range $i, $a := .Alerts.Firing }}{{ if lt $i 6 }}{{ if eq .Labels.severity "critical" }}🔴{{ else }}🟡{{ end }} {{ template "tg.alert" . }}{{ end }}{{ end }}
+                      {{- if gt (len .Alerts.Firing) 6 }}… всего горит: {{ len .Alerts.Firing }}{{ "\n" }}{{ end }}
+                      {{- range $i, $a := .Alerts.Resolved }}{{ if lt $i 6 }}✅ Прошло: {{ template "tg.alert" . }}{{ end }}{{ end }}
+                      {{- if gt (len .Alerts.Resolved) 6 }}… всего прошло: {{ len .Alerts.Resolved }}{{ end }}` }}
               - name: 'deadmans-switch'
                 webhook_configs:
                   - url: https://status.example.com/api/v1/endpoints/homelab_alertmanager/external?success=true
@@ -624,11 +642,6 @@ homelab-common:
                       authorization:
                         type: Bearer
                         credentials: '{{ .am_token }}'
-              - name: 'telegram-direct'
-                telegram_configs:
-                  - bot_token: '{{ .bot_token }}'
-                    chat_id: 0000000000
-                    send_resolved: true
               - name: 'telegram-sync'
                 telegram_configs:
                   - bot_token: '{{ .bot_token }}'

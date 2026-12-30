@@ -7,9 +7,8 @@ spec:
   groups:
     - name: alert-delivery
       rules:
-        # Routed to telegram-direct in values.yaml (alertmanager-config): Robusta may be what fails
         # Уведомления через {{ $labels.integration }} падают 15+ минут — алерты
-        # никуда не уходят. Проверить robusta-runner и логи vmalertmanager:
+        # никуда не уходят. Проверить логи vmalertmanager:
         # kubectl -n victoria-metrics logs vmalertmanager-victoria-metrics-k8s-stack-0 -c alertmanager --tail=50
         - alert: AlertmanagerNotificationsFailing
           expr: sum by (integration) (rate(alertmanager_notifications_failed_total[15m])) > 0
@@ -67,7 +66,7 @@ spec:
     - name: workloads
       rules:
         # Replaces Robusta's kubewatch PodOOMKill: as a VMRule it passes through inhibit_rules
-        # and silences (rollouts, tuppr upgrades), and Robusta still enriches it.
+        # and silences (rollouts, tuppr upgrades).
         # Контейнер убит по OOM: поднять limits.memory или искать утечку.
         # kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }} | grep -A3 'Last State'
         - alert: KubeContainerOOMKilled

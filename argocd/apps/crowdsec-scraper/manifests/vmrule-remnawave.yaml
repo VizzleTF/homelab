@@ -80,8 +80,7 @@ spec:
     # Исходники: vps/node-configs/bin/{vpn-healthcheck,xhttp-health.sh}.
     - name: remnawave-host-scripts
       rules:
-        # Подробности только в логе на хосте. "_" -> " ": Robusta шлёт в Telegram legacy
-        # Markdown, непарный "_" (backup_local) в *summary* роняет sendMessage.
+        # Подробности только в логе на хосте.
         # for 35m: cron runs every 30 min, so one flaky run (the value holds 30 min) never fires
         # Причина: `ssh vps-panel 'sudo cat /var/log/vpn-health.last'`
         # Перепроверить: `ssh vps-panel 'sudo vpn-healthcheck'`
@@ -91,7 +90,7 @@ spec:
           labels:
             severity: warning
           annotations:
-            summary: 'Проверка VPN не прошла: {{ reReplaceAll "_" " " $labels.check }}'
+            summary: "Проверка VPN не прошла: {{ $labels.check }}"
 
         # Без правила последняя единица выглядит как здоровье.
         # Cron */30 (since 2026-10-30): two missed runs. unless-ветка вместо absent():
