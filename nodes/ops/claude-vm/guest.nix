@@ -163,7 +163,7 @@ in
       # the server exits after ~10 minutes without network
       Restart = "always";
       RestartSec = 30;
-      MemoryHigh = "5G";
+      MemoryHigh = "7G";
     };
   };
 

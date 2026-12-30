@@ -8,7 +8,7 @@ let
       <name>claude</name>
       <!-- fixed: without it every re-define clashes with the existing domain -->
       <uuid>5b0c1f7e-93d2-4c0a-8a55-6f1f0d6e2b41</uuid>
-      <memory unit='GiB'>6</memory>
+      <memory unit='GiB'>8</memory>
       <vcpu>4</vcpu>
       <!-- cgroup v2 weight, haos keeps the default 100 -->
       <cputune><shares>25</shares></cputune>
