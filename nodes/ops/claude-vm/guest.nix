@@ -108,8 +108,15 @@ in
   };
   systemd.services.podman-livesync = {
     # `ready` is created after the first pull was compared with another device
-    unitConfig.ConditionPathExists = "/var/lib/livesync/ready";
-    serviceConfig.Restart = lib.mkForce "always";
+    unitConfig = {
+      ConditionPathExists = "/var/lib/livesync/ready";
+      StartLimitIntervalSec = 0;
+    };
+    serviceConfig = {
+      # after a power cut the daemon exits until CouchDB in the cluster is up
+      Restart = lib.mkForce "always";
+      RestartSec = 30;
+    };
   };
   systemd.tmpfiles.rules = [
     "d /var/lib/livesync 0700 claude users -"
