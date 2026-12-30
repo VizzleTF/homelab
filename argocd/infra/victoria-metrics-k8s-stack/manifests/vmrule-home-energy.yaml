@@ -1,0 +1,17 @@
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: home-energy
+  namespace: victoria-metrics
+spec:
+  groups:
+    - name: home-energy
+      rules:
+        # Нет цены электричества 2 часа: под home-energy не получает данные из Home Assistant. Лог: kubectl -n victoria-metrics logs deploy/home-energy.
+        - alert: HomeEnergyMissing
+          expr: absent(home_electricity_price_eur)
+          for: 2h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Расход электричества из Home Assistant не приходит"

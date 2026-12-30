@@ -431,8 +431,8 @@ kubeEtcd:
 homelab-common:
   networkPolicy:
     enabled: true
-    # ops node and router exporters (vmstaticscrape-{ops-node,router}).
-    lanEgress: [10.11.11.153/32, 10.11.12.1/32, 10.11.12.192/32, 10.11.12.237/32]
+    # Exporters outside the cluster (vmstaticscrape-*); .160 is Home Assistant (home-energy).
+    lanEgress: [10.11.11.153/32, 10.11.12.1/32, 10.11.12.160/32, 10.11.12.192/32, 10.11.12.237/32]
     allow:
       # PromQL queries, crowdsec-scraper remote write, pushed CronJob metrics
       - namespaces: [openbao, backup-drill, crowdsec-scraper, netbird]
@@ -448,7 +448,89 @@ homelab-common:
         name: victoria-metrics-k8s-stack-grafana
         port: 80
 
+  # Energy counters of the appliances measured by Home Assistant, for the dashboard
+  # in manifests/grafana-dashboard-home-energy.yaml. A new appliance needs no change
+  # here: any sensor named "<Appliance> energy daily|monthly" is picked up.
+  configMaps:
+    - name: home-energy
+      fullnameOverride: home-energy
+      data:
+        energy.jq: |
+          def device: .attributes.friendly_name | sub(" energy (daily|monthly)$"; ""; "i") | tojson;
+          .[] | select(.state | test("^[0-9.]+$")) |
+          if .entity_id == "input_number.tsena_elektrichestva" then
+            "home_electricity_price_eur \(.state)"
+          elif .entity_id | test("^sensor\\..*_energy_daily$") then
+            "home_energy_today_kwh{device=\(device)} \(.state)"
+          elif .entity_id | test("^sensor\\..*_energy_monthly$") then
+            "home_energy_month_kwh{device=\(device)} \(.state)"
+          else empty end
+        push.sh: |
+          # Home Assistant bans the node IP after 5 rejected tokens, and ha.example.com comes
+          # from the same IPs: after one rejection never ask again until a restart.
+          while :; do
+            code=$(curl -s -m 20 -o /tmp/states -w '%{http_code}' -H "Authorization: Bearer $HA_TOKEN" "$HA_URL/api/states")
+            case $code in
+              200) jq -rf /config/energy.jq /tmp/states |
+                curl -sf -m 20 --data-binary @- "$VM_URL/api/v1/import/prometheus" || echo "push failed" ;;
+              401|403) echo "Home Assistant rejected the token ($code)"; exec sleep infinity ;;
+              *) echo "Home Assistant answered $code" ;;
+            esac
+            sleep 60
+          done
+
+  workloads:
+    - name: home-energy
+      fullnameOverride: home-energy
+      pod:
+        terminationGracePeriodSeconds: 5
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 1000
+          runAsGroup: 1000
+          seccompProfile:
+            type: RuntimeDefault
+      containers:
+        # No probe: if the loop dies, the container restarts; silence is HomeEnergyMissing.
+        - name: home-energy
+          image:
+            repository: alpine/k8s
+            tag: "1.38.0"
+          command: [sh, /config/push.sh]
+          env:
+            - name: HA_URL
+              value: http://10.11.12.160
+            - name: VM_URL
+              value: http://vmsingle-victoria-metrics-k8s-stack:8428
+            - name: HA_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: home-assistant
+                  key: token
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests:
+              cpu: 5m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 64Mi
+      persistence:
+        config:
+          configMap:
+            name: home-energy
+          mountPath: /config
+
   externalSecrets:
+    - name: home-assistant
+      vaultPath: victoria-metrics/home-assistant
+      data:
+        - secretKey: token
+          property: token
+
     - name: grafana-admin-secret
       vaultPath: victoria-metrics/grafana
       data:
