@@ -31,7 +31,6 @@ spec:
     - {namespace: '!openbao', server: '*'}
     - {namespace: '!reloader', server: '*'}
     - {namespace: '!renovate', server: '*'}
-    - {namespace: '!robusta', server: '*'}
     - {namespace: '!smartctl-exporter', server: '*'}
     - {namespace: '!snapshot-controller', server: '*'}
     - {namespace: '!x509-certificate-exporter', server: '*'}

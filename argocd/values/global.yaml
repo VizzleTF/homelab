@@ -56,7 +56,6 @@ global:
         opencloud: [backup]
         openwrt-backup: [s3-ovh, ovh-crypt]
         renovate: [telegram]
-        robusta: [telegram]
         rsstt: [backup]
         tfstate-mirror: [s3-ovh, ovh-crypt, sync-barman]
         trek: [backup]

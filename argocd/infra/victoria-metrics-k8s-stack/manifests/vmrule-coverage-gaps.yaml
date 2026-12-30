@@ -65,7 +65,7 @@ spec:
 
     - name: workloads
       rules:
-        # Replaces Robusta's kubewatch PodOOMKill: as a VMRule it passes through inhibit_rules
+        # As a VMRule it passes through inhibit_rules
         # and silences (rollouts, tuppr upgrades).
         # Контейнер убит по OOM: поднять limits.memory или искать утечку.
         # kubectl -n {{ $labels.namespace }} describe pod {{ $labels.pod }} | grep -A3 'Last State'
