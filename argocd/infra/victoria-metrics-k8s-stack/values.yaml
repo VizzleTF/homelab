@@ -491,11 +491,12 @@ homelab-common:
               repeat_interval: 12h
               receiver: 'robusta'
               routes:
-                # ArgoCD sync feed (argocd/values/argocd.yaml notifications), one line per sync.
+                # ArgoCD sync feed (argocd/values/argocd.yaml notifications), one line per sync
+                # and the error text of a failed one.
                 - matchers:
-                    - alertname="ArgoSync"
+                    - alertname=~"ArgoSync|ArgoSyncFailed"
                   receiver: 'telegram-sync'
-                  group_by: ['app', 'revision']
+                  group_by: ['alertname', 'app', 'revision']
                   group_wait: 0s
                 # Heartbeat to the outside Gatus on vps-fi (docs/monitoring-architecture.md);
                 # silence stops it, so the page comes from vps-fi after ~10 minutes.
@@ -532,6 +533,14 @@ homelab-common:
                 target_matchers:
                   - alertname=~"KubePodNotReady|KubePodCrashLooping|KubeContainerWaiting|KubeContainerOOMKilled|KubeDeploymentReplicasMismatch|KubeDeploymentRolloutStuck|KubeStatefulSetReplicasMismatch|KubeStatefulSetUpdateNotRolledOut|KubeDaemonSetRolloutStuck|KubeDaemonSetMisScheduled|TargetDown"
                 equal: ['namespace']
+
+              # The notification with the error text replaces the metric alert, which stays as the
+              # fallback for a dead notifications-controller
+              - source_matchers:
+                  - alertname="ArgoSyncFailed"
+                target_matchers:
+                  - alertname="ArgoAppSyncFailed"
+                equal: ['name']
 
               # K8s node unreachable -> mute everything running on it
               - source_matchers:
@@ -627,7 +636,7 @@ homelab-common:
                     send_resolved: false
                     parse_mode: HTML
                     # escaped for the ESO template; Alertmanager gets the inner text
-                    message: '{{ `{{ range .Alerts }}{{ .Annotations.summary }}{{ if .Labels.revision }} · <a href="https://git.example.com/vizzle/homelab/commit/{{ .Labels.revision }}">ссылка</a>{{ end }}{{ end }}` }}'
+                    message: '{{ `{{ range .Alerts }}{{ .Annotations.summary }}{{ if .Labels.revision }} · <a href="https://git.example.com/vizzle/homelab/commit/{{ .Labels.revision }}">ссылка</a>{{ end }}{{ with .Annotations.description }}{{ "\n" }}{{ . }}{{ end }}{{ end }}` }}'
 
   limitRange:
     enabled: true

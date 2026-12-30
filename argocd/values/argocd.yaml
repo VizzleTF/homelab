@@ -132,8 +132,8 @@ notifications:
     requests:
       cpu: 15m
       memory: 64Mi
-  # Alerts on apps go via vmalert (vmrule-argocd.yaml). The sync feed posts an ArgoSync
-  # alert to Alertmanager, whose telegram-sync receiver sends it: the telegram service
+  # Alerts on apps go via vmalert (vmrule-argocd.yaml). The sync feed posts an ArgoSync or
+  # ArgoSyncFailed alert to Alertmanager, whose telegram-sync receiver sends it: the telegram service
   # reads a positive chat ID as @channel (chat not found), and a webhook to
   # api.telegram.org logs its URL with the bot token.
   notifiers:
@@ -153,20 +153,36 @@ notifications:
         alertmanager:
           method: POST
           body: |
-            {{- $res := .app.status.operationState.syncResult -}}
+            {{- $op := .app.status.operationState -}}
+            {{- /* nil when the sync failed before it started */ -}}
+            {{- $res := $op.syncResult | default dict -}}
             {{- $rev := "" -}}
             {{- range $i, $s := .app.spec.sources -}}
-            {{- if hasSuffix "/homelab.git" $s.repoURL }}{{ $rev = index $res.revisions $i }}{{ end -}}
+            {{- if and $res.revisions (hasSuffix "/homelab.git" $s.repoURL) }}{{ $rev = index $res.revisions $i }}{{ end -}}
             {{- end -}}
             {{- if and (not $rev) .app.spec.source -}}
-            {{- if hasSuffix "/homelab.git" .app.spec.source.repoURL }}{{ $rev = $res.revision }}{{ end -}}
+            {{- if hasSuffix "/homelab.git" .app.spec.source.repoURL }}{{ $rev = $res.revision | default "" }}{{ end -}}
             {{- end -}}
             {{- $health := .app.status.health.status -}}
             {{- $text := printf "%s synced" .app.metadata.name -}}
             {{- if eq $health "Healthy" }}{{ $text = printf "✅ %s" $text }}{{ else }}{{ $text = printf "⚠️ %s · %s" $text $health }}{{ end -}}
+            {{- $failed := ne $op.phase "Succeeded" -}}
+            {{- $reason := "" -}}
+            {{- if $failed -}}
+            {{- $text = printf "❌ %s sync failed" .app.metadata.name -}}
+            {{- $reason = $op.message | default "" -}}
+            {{- /* a failed dry run leaves the cause only in the resource results */ -}}
+            {{- range $r := $res.resources -}}
+            {{- if and $r.message (or (eq (toString $r.status) "SyncFailed") (has (toString $r.hookPhase) (list "Failed" "Error"))) (not (contains $r.message $reason)) -}}
+            {{- $reason = printf "%s\n%s/%s: %s" $reason $r.kind $r.name $r.message -}}
+            {{- end -}}
+            {{- end -}}
+            {{- end -}}
             {{- if $rev }}{{ $text = printf "%s · %s" $text (trunc 7 $rev) }}{{ end -}}
-            [{"labels": {"alertname": "ArgoSync", "app": {{ toJson .app.metadata.name }}, "revision": {{ toJson $rev }}},
-              "annotations": {"summary": {{ toJson $text }}}}]
+            [{"labels": {"alertname": "{{ if $failed }}ArgoSyncFailed{{ else }}ArgoSync{{ end }}", "app": {{ toJson .app.metadata.name }}, "name": {{ toJson .app.metadata.name }}, "revision": {{ toJson $rev }}},
+              {{- /* outlives the 15m window of ArgoAppSyncFailed, which it inhibits by name */ -}}
+              {{- if $failed }}"startsAt": "{{ now | date "2006-01-02T15:04:05Z07:00" }}", "endsAt": "{{ now | dateModify "30m" | date "2006-01-02T15:04:05Z07:00" }}",{{ end }}
+              "annotations": {"summary": {{ toJson $text }}, "description": {{ trunc 1000 $reason | toJson }}}}]
   triggers:
     # oncePer: selfHeal and retries re-sync the same revisions and stay silent. Changing
     # `when` or `oncePer` changes the key, so every app reports once more.
@@ -177,9 +193,13 @@ notifications:
       - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded'] and app.status.operationState.operation.sync.resources == nil and app.status.health.status != 'Progressing'
         oncePer: "[app.status.operationState.syncResult.revision, app.status.operationState.syncResult.revisions]"
         send: [app-synced]
+    # the phase turns Failed only after the last retry
+    trigger.on-sync-failed: |
+      - when: app.status.operationState != nil and app.status.operationState.phase in ['Failed', 'Error']
+        send: [app-synced]
   subscriptions:
     - recipients: [alertmanager]
-      triggers: [on-synced]
+      triggers: [on-synced, on-sync-failed]
 
 redis:
   enabled: false

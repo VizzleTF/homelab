@@ -27,6 +27,7 @@ spec:
           annotations:
             summary: "ArgoCD: {{ $labels.name }} не синхронизируется больше часа"
 
+        # Fallback: muted by ArgoSyncFailed (argocd/values/argocd.yaml), which carries the error text
         # argocd app get {{ $labels.name }} --show-operation
         - alert: ArgoAppSyncFailed
           expr: increase(argocd_app_sync_total{phase=~"Error|Failed"}[15m]) > 0
