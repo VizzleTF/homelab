@@ -635,8 +635,9 @@ homelab-common:
                     chat_id: 0000000000
                     send_resolved: false
                     parse_mode: HTML
-                    # escaped for the ESO template; Alertmanager gets the inner text
-                    message: '{{ `{{ range .Alerts }}{{ .Annotations.summary }}{{ if .Labels.revision }} · <a href="https://git.example.com/vizzle/homelab/commit/{{ .Labels.revision }}">ссылка</a>{{ end }}{{ with .Annotations.description }}{{ "\n" }}{{ . }}{{ end }}{{ end }}` }}'
+                    # escaped for the ESO template; Alertmanager gets the inner text. The error text
+                    # escapes only what Telegram asks for: the default escaping also turns quotes into &#34;
+                    message: '{{ `{{ range .Alerts }}{{ .Annotations.summary }}{{ if .Labels.revision }} · <a href="https://git.example.com/vizzle/homelab/commit/{{ .Labels.revision }}">ссылка</a>{{ end }}{{ with .Annotations.description }}{{ "\n" }}<pre>{{ reReplaceAll ">" "&gt;" (reReplaceAll "<" "&lt;" (reReplaceAll "&" "&amp;" .)) | safeHtml }}</pre>{{ end }}{{ end }}` }}'
 
   limitRange:
     enabled: true

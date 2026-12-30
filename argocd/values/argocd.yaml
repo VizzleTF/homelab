@@ -171,7 +171,7 @@ notifications:
             {{- $reason := "" -}}
             {{- if $failed -}}
             {{- $text = printf "❌ %s sync failed" .app.metadata.name -}}
-            {{- $reason = $op.message | default "" -}}
+            {{- $reason = regexReplaceAll "^one or more [^:]*: " ($op.message | default "") "" -}}
             {{- /* a failed dry run leaves the cause only in the resource results */ -}}
             {{- range $r := $res.resources -}}
             {{- if and $r.message (or (eq (toString $r.status) "SyncFailed") (has (toString $r.hookPhase) (list "Failed" "Error"))) (not (contains $r.message $reason)) -}}
