@@ -71,6 +71,20 @@ homelab-common:
             var ts = 'https://torrserver.example.com';
             if (Lampa.Storage.get('torrserver_url', '') !== ts) Lampa.Storage.set('torrserver_url', ts);
             Lampa.Storage.set('torrserver_use_link', 'one');
+
+            // bundled hls.js 1.4.7 declares every AAC-LC track as HE-AAC: desktop
+            // browsers at times decode it an octave low (2026-12-31)
+            // TODO: drop once Lampa ships hls.js that keeps the ADTS object type
+            if (!/Windows NT|Macintosh|X11/.test(navigator.userAgent)) return;
+            var wait = setInterval(function () {
+              if (typeof Hls === 'undefined') return;
+              clearInterval(wait);
+              var s = document.createElement('script');
+              s.src = 'https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js';
+              s.integrity = 'sha384-OYXwUsBNRex9vwWB4Qxhv5BJQXmysScivKT6Q/AC3xiCOcczxtUcVMrTZ4DbM7M2';
+              s.crossOrigin = 'anonymous';
+              document.head.appendChild(s);
+            }, 500);
           };
           lampainit_invc.appready = function appready() {};
           lampainit_invc.first_initiale = function firstinitiale() {};
