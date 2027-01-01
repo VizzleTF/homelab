@@ -256,7 +256,7 @@ homelab-common:
           image:
             # 7.0.0.12. `stable` + digest: version tags do not tell pre-releases apart.
             repository: ghcr.io/justarchinet/archisteamfarm
-            tag: "stable@sha256:5c0932c08a5ff6e1ef9d71579ba5f4ffab3f68b5940a2d00a0bc582a20aa4968"
+            tag: "stable@sha256:6c9cfc84885949dea2d9a03e76078d3572be8de7a88e1407617526f9f1a56765"
           # Not the image's script: outside headless mode it does not pass SIGTERM to ASF.
           command: [dotnet, /asf/ArchiSteamFarm.dll, --no-restart]
           env:
