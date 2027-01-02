@@ -47,7 +47,7 @@ homelab-common:
         - name: alerse-sync
           image:
             repository: ghcr.io/vizzletf/alerse-sync
-            tag: "0.2.1@sha256:5a46e2e122a5b8b51a77fad73261a745fb5b9ff3f6f03f760083b645732ddcf2"
+            tag: "0.2.2@sha256:3d8373ece34566cc5abe1ab2e308c2f3aa5b77a4bfc4574bb366cafde7811073"
           ports:
             - name: http
               containerPort: 8295
